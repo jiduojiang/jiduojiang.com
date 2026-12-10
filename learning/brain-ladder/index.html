@@ -1,0 +1,891 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Brain Ladder · jiduojiang.com</title>
+
+<link rel="stylesheet" href="/shared/fonts.css">
+<link rel="stylesheet" href="/shared/tokens.css">
+<link rel="stylesheet" href="/shared/components.css">
+
+<style>
+  /* Page-specific bits only. Everything reusable lives in shared/. */
+  .proj { --crayon: var(--c5); }
+  .proj__emoji { --card-bg: var(--crayon); }
+  .proj__board { position: relative; }
+
+  .hud {
+    display: flex;
+    justify-content: center;
+    margin-bottom: var(--sp-4);
+  }
+  .score-row {
+    display: flex;
+    gap: var(--sp-3);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .score__chip {
+    background: var(--bg);
+    border: 2px dashed var(--ink);
+    border-radius: var(--r-md);
+    padding: 9px 15px;
+    font-family: var(--f-display);
+    font-size: var(--t-lg);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .score__chip .lbl {
+    font-size: var(--t-xs);
+    font-family: var(--f-mono);
+    color: var(--ink-soft);
+  }
+  .score__chip .num { font-variant-numeric: tabular-nums; }
+  .score__chip.best { border-style: solid; }
+  .score__chip.best .lbl { color: var(--crayon); }
+  .hearts .num { font-size: var(--t-md); letter-spacing: 1px; }
+
+  .game-wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 250px;
+    gap: var(--sp-5);
+    align-items: start;
+  }
+  .quiz {
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+  }
+
+  /* ── the ten-rung ladder ───────────────────────── */
+  .level-track-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 2px 12px;
+  }
+  .level-track__label {
+    font-family: var(--f-mono);
+    font-size: var(--t-xs);
+    color: var(--ink-soft);
+    letter-spacing: .06em;
+    white-space: nowrap;
+  }
+  .level-track {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 4px;
+  }
+  .level-track__step {
+    height: 10px;
+    border: 2px solid var(--ink);
+    border-radius: var(--r-pill);
+    background: var(--paper-line);
+    transition: background var(--dur) var(--ease-out), transform var(--dur) var(--ease-bounce);
+  }
+  .level-track__step.is-done { background: var(--c4); }
+  .level-track__step.is-now {
+    background: var(--crayon);
+    transform: scaleY(1.4);
+  }
+
+  /* ── question card ─────────────────────────────── */
+  .quiz-card {
+    background: var(--surface);
+    border: var(--stroke);
+    border-radius: var(--r-2xl);
+    box-shadow: var(--shadow-stamp-lg);
+    padding: 26px 26px 22px;
+  }
+  .quiz-card.is-new { animation: cardIn .3s var(--ease-bounce); }
+  @keyframes cardIn {
+    from { transform: translateY(10px) scale(.985); opacity: .5; }
+    to   { transform: none; opacity: 1; }
+  }
+
+  .quiz-card__meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .quiz-tag {
+    font-family: var(--f-mono);
+    font-size: var(--t-xs);
+    letter-spacing: .08em;
+    background: var(--crayon);
+    border: 2px solid var(--ink);
+    border-radius: var(--r-pill);
+    padding: 4px 10px;
+    box-shadow: 2px 2px 0 var(--ink);
+  }
+  .quiz-streak {
+    font-family: var(--f-display);
+    font-size: var(--t-sm);
+    color: var(--ink-soft);
+  }
+  .quiz-streak.is-hot { color: var(--c1); font-weight: 700; }
+
+  .quiz-card__question {
+    font-family: var(--f-display);
+    font-size: clamp(24px, 4vw, 34px);
+    line-height: 1.2;
+    margin: 4px 0 20px;
+    min-height: 2.4em;
+  }
+
+  .answers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .answer {
+    appearance: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 62px;
+    padding: 11px 13px;
+    background: var(--bg);
+    border: 2.5px solid var(--ink);
+    border-radius: var(--r-lg);
+    box-shadow: 3px 3px 0 var(--ink);
+    cursor: pointer;
+    transition:
+      transform var(--dur) var(--ease-out),
+      box-shadow var(--dur) var(--ease-out),
+      background var(--dur) var(--ease-out),
+      opacity var(--dur) var(--ease-out);
+  }
+  .answer:hover:not(:disabled) {
+    transform: translate(-1px, -2px);
+    box-shadow: 5px 6px 0 var(--ink);
+  }
+  .answer:active:not(:disabled) {
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 var(--ink);
+  }
+  .answer:disabled { cursor: default; }
+  .answer__key {
+    flex: 0 0 auto;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    font-family: var(--f-mono);
+    font-size: var(--t-sm);
+    font-weight: 600;
+  }
+  .answer__text {
+    font-family: var(--f-display);
+    font-size: var(--t-md);
+    line-height: 1.2;
+  }
+  .answer.is-correct { background: var(--c4); }
+  .answer.is-wrong { background: var(--c1); color: white; }
+  .answer.is-wrong .answer__key { color: var(--ink); }
+  .answer.is-dim { opacity: .4; }
+
+  .feedback {
+    min-height: 30px;
+    margin-top: 16px;
+    font-family: var(--f-display);
+    font-size: var(--t-md);
+    line-height: 1.35;
+  }
+
+  .quiz-tip {
+    margin: 14px 0 0;
+    text-align: center;
+    font-family: var(--f-hand);
+    font-size: 26px;
+    line-height: 1;
+    color: var(--c1);
+  }
+
+  /* ── sidebar ───────────────────────────────────── */
+  .sidebar {
+    width: 250px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+  }
+  .panel {
+    background: var(--bg);
+    border: var(--stroke);
+    border-radius: var(--r-xl);
+    padding: 16px 18px;
+  }
+  .panel h4 {
+    font-family: var(--f-display);
+    font-size: var(--t-md);
+    margin-bottom: 9px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .how-list {
+    display: grid;
+    gap: 8px;
+    font-size: var(--t-sm);
+    color: var(--ink-soft);
+    line-height: 1.45;
+  }
+  .how-list b { color: var(--ink); }
+  .keys {
+    display: grid;
+    gap: 6px;
+    margin-top: 12px;
+    font-family: var(--f-mono);
+    font-size: var(--t-sm);
+    color: var(--ink-soft);
+  }
+  .keys span b {
+    color: var(--ink);
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+    padding: 2px 8px;
+    box-shadow: 2px 2px 0 var(--ink);
+    margin-right: 4px;
+    font-family: var(--f-mono);
+  }
+  .panel__note {
+    margin-top: 10px;
+    font-size: var(--t-xs);
+    color: var(--ink-soft);
+    line-height: 1.45;
+  }
+  .sound-btn { width: 100%; justify-content: center; }
+
+  /* ── game-over card ────────────────────────────── */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-y: auto;
+    padding: 18px;
+    background: rgba(42,38,34,.58);
+    backdrop-filter: blur(4px);
+  }
+  .overlay[hidden] { display: none; }
+  .overlay__box {
+    width: 100%;
+    max-width: 440px;
+    margin: auto;
+    background: var(--surface);
+    border: var(--stroke);
+    border-radius: var(--r-2xl);
+    box-shadow: var(--shadow-stamp-lg);
+    padding: 26px 28px;
+    text-align: center;
+    animation: pop .3s var(--ease-bounce);
+  }
+  .overlay__emoji {
+    font-size: 54px;
+    line-height: 1;
+    display: inline-block;
+    transform: rotate(-8deg);
+  }
+  .overlay__title {
+    font-family: var(--f-display);
+    font-size: var(--t-h2);
+    margin: 8px 0 8px;
+  }
+  .overlay__sub {
+    color: var(--ink-soft);
+    font-size: var(--t-base);
+    line-height: 1.5;
+  }
+  .overlay__sub b { color: var(--ink); }
+  .overlay__best {
+    margin-top: 8px;
+    font-family: var(--f-mono);
+    font-size: var(--t-sm);
+    color: var(--ink-soft);
+  }
+  .overlay .btn {
+    width: 100%;
+    justify-content: center;
+    margin-top: 18px;
+  }
+  @keyframes pop {
+    from { transform: scale(.8); opacity: 0; }
+    to   { transform: scale(1); opacity: 1; }
+  }
+
+  @media (max-width: 760px) {
+    .game-wrap { grid-template-columns: 1fr; gap: var(--sp-5); }
+    .sidebar { width: 100%; max-width: 640px; margin: 0 auto; }
+    .quiz-card { padding: 20px 18px 18px; }
+    .answers { grid-template-columns: 1fr; }
+    .score__chip { padding: 7px 11px; font-size: var(--t-md); }
+    .quiz-card__question { min-height: 0; }
+  }
+</style>
+</head>
+<body>
+
+<main class="proj">
+  <header class="topbar">
+    <a class="brand" href="/">
+      <div class="brand-mark">J</div>
+      <div>
+        <div class="brand-name">jiduojiang<span class="dot">.</span>com</div>
+        <div class="brand-sub">// back to all projects</div>
+      </div>
+    </a>
+    <a class="proj__back" href="/">← home</a>
+  </header>
+
+  <div class="proj__head">
+    <div class="proj__emoji">🧠</div>
+    <div>
+      <h1 class="proj__title" style="font-size: var(--t-h1)">Brain Ladder</h1>
+      <p style="color: var(--ink-soft); margin-top: 6px;">Answer right, and the next question gets harder!</p>
+    </div>
+  </div>
+
+  <section class="proj__board">
+    <div class="hud">
+      <div class="score-row">
+        <div class="score__chip hearts"><span class="lbl">LIVES</span><span class="num" id="hearts">❤️❤️❤️</span></div>
+        <div class="score__chip"><span class="lbl">LEVEL</span><span class="num" id="level">1</span></div>
+        <div class="score__chip"><span class="lbl">SCORE</span><span class="num" id="score">0</span></div>
+        <div class="score__chip best"><span class="lbl">BEST LVL</span><span class="num" id="best">—</span></div>
+      </div>
+    </div>
+
+    <div class="game-wrap">
+      <div class="quiz">
+        <div class="level-track-wrap">
+          <span class="level-track__label">🪜 LADDER</span>
+          <div class="level-track" id="level-track" aria-hidden="true"></div>
+        </div>
+
+        <div class="quiz-card" id="quiz-card">
+          <div class="quiz-card__meta">
+            <span class="quiz-tag" id="tag">MATH</span>
+            <span class="quiz-streak" id="streak">🔥 0</span>
+          </div>
+          <h2 class="quiz-card__question" id="question">Loading…</h2>
+          <div class="answers" id="answers"></div>
+          <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
+        </div>
+
+        <p class="quiz-tip">Right answer → harder question! 🪜</p>
+      </div>
+
+      <aside class="sidebar">
+        <div class="panel">
+          <h4>🎮 How to play</h4>
+          <div class="how-list">
+            <p><b>Answer right</b> → the next question gets harder.</p>
+            <p><b>Answer wrong</b> → lose a heart, and the ladder gets a little easier.</p>
+            <p><b>3 hearts</b> → climb as high as you can!</p>
+          </div>
+          <div class="keys">
+            <span><b>1</b><b>2</b><b>3</b><b>4</b> answer</span>
+            <span><b>A</b><b>B</b><b>C</b><b>D</b> answer too</span>
+            <span><b>R</b> start over</span>
+          </div>
+        </div>
+        <div class="panel">
+          <h4>🪜 The ladder</h4>
+          <p class="panel__note" style="margin-top:0;">There are 10 levels. Level 1 is easy. Level 10 is really tough — can you reach the top?</p>
+        </div>
+        <div class="panel">
+          <h4>🔊 Sound</h4>
+          <button class="btn btn--ghost sound-btn" id="sound-btn" type="button">🔊 Sound: on</button>
+        </div>
+        <button class="btn btn--primary" id="restart" type="button" style="justify-content:center;">↻ Start over</button>
+      </aside>
+    </div>
+
+    <div class="overlay" id="gameover" hidden>
+      <div class="overlay__box">
+        <div class="overlay__emoji" id="go-emoji">🧠</div>
+        <h2 class="overlay__title" id="go-title">Nice climbing!</h2>
+        <p class="overlay__sub">You reached Level <b id="go-level">1</b> and scored <b id="go-score">0</b> points.</p>
+        <p class="overlay__best" id="go-best">Best: Level 1 · 0 pts</p>
+        <button class="btn btn--primary" id="play-again" type="button">Climb again</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  const MAX_LEVEL = 10;
+  const START_LIVES = 3;
+
+  // ── Question bank ──────────────────────────────────────────────────
+  const QUESTIONS = {
+    1: [
+      { tag: "WORDS", q: "Which one is a color?", choices: ["Apple", "Blue", "Dog", "Chair"], answer: 1 },
+      { tag: "ANIMALS", q: "How many legs does a dog have?", choices: ["2", "4", "6", "8"], answer: 1 },
+      { tag: "MATH", q: "What number comes after 5?", choices: ["6", "4", "7", "9"], answer: 0 },
+      { tag: "ANIMALS", q: "Which animal says 'moo'?", choices: ["Cat", "Cow", "Duck", "Lion"], answer: 1 },
+      { tag: "SHAPES", q: "Which shape has 3 sides?", choices: ["Circle", "Square", "Triangle", "Star"], answer: 2 }
+    ],
+    2: [
+      { tag: "MATH", q: "2 + 3 = ?", choices: ["4", "5", "6", "3"], answer: 1 },
+      { tag: "WORDS", q: "Which word is spelled correctly?", choices: ["Schol", "Skool", "School", "Schule"], answer: 2 },
+      { tag: "FOOD", q: "Which one is a fruit?", choices: ["Carrot", "Banana", "Potato", "Bread"], answer: 1 },
+      { tag: "ART", q: "What color do red and blue make?", choices: ["Green", "Orange", "Purple", "Brown"], answer: 2 },
+      { tag: "TIME", q: "How many days are in a week?", choices: ["5", "6", "7", "8"], answer: 2 }
+    ],
+    3: [
+      { tag: "MATH", q: "9 - 4 = ?", choices: ["3", "4", "5", "6"], answer: 2 },
+      { tag: "SPACE", q: "Which one is a planet?", choices: ["Moon", "Mars", "Sun", "Comet"], answer: 1 },
+      { tag: "SCIENCE", q: "What do plants need to grow?", choices: ["Sunlight", "Candy", "Rocks", "Plastic"], answer: 0 },
+      { tag: "WORDS", q: "Which word is the opposite of 'hot'?", choices: ["Warm", "Cold", "Soft", "Fast"], answer: 1 },
+      { tag: "ANIMALS", q: "Which animal can fly?", choices: ["Eagle", "Horse", "Fish", "Frog"], answer: 0 }
+    ],
+    4: [
+      { tag: "MATH", q: "6 × 2 = ?", choices: ["8", "10", "12", "14"], answer: 2 },
+      { tag: "WORDS", q: "Which word is a verb?", choices: ["Jump", "Blue", "Happy", "Table"], answer: 0 },
+      { tag: "SPACE", q: "What is the largest planet?", choices: ["Earth", "Mars", "Jupiter", "Venus"], answer: 2 },
+      { tag: "SHAPES", q: "How many sides does a hexagon have?", choices: ["4", "5", "6", "8"], answer: 2 },
+      { tag: "BODY", q: "Which body part pumps blood?", choices: ["Brain", "Heart", "Lungs", "Stomach"], answer: 1 }
+    ],
+    5: [
+      { tag: "MATH", q: "15 ÷ 3 = ?", choices: ["3", "4", "5", "6"], answer: 2 },
+      { tag: "WORDS", q: "Which word is spelled correctly?", choices: ["Elefant", "Elephant", "Elifant", "Elephent"], answer: 1 },
+      { tag: "SCIENCE", q: "Water is made of hydrogen and what else?", choices: ["Oxygen", "Gold", "Salt", "Sand"], answer: 0 },
+      { tag: "WORLD", q: "Which ocean is the largest?", choices: ["Atlantic", "Indian", "Pacific", "Arctic"], answer: 2 },
+      { tag: "MATH", q: "100 - 37 = ?", choices: ["63", "73", "67", "53"], answer: 0 }
+    ],
+    6: [
+      { tag: "MATH", q: "What is 1/2 of 12?", choices: ["4", "5", "6", "8"], answer: 2 },
+      { tag: "WORDS", q: "Which word is an adjective?", choices: ["Happy", "Run", "Quickly", "Jump"], answer: 0 },
+      { tag: "SPACE", q: "Which planet is called the Red Planet?", choices: ["Mars", "Jupiter", "Mercury", "Saturn"], answer: 0 },
+      { tag: "BODY", q: "Which organs help you breathe?", choices: ["Kidneys", "Lungs", "Ears", "Bones"], answer: 1 },
+      { tag: "WORLD", q: "Which country is shaped like a boot?", choices: ["Spain", "Italy", "France", "Greece"], answer: 1 }
+    ],
+    7: [
+      { tag: "MATH", q: "7 × 8 = ?", choices: ["54", "56", "58", "64"], answer: 1 },
+      { tag: "WORDS", q: "Which word is a noun?", choices: ["Bridge", "Quickly", "Bright", "Run"], answer: 0 },
+      { tag: "MATH", q: "What is the smallest prime number?", choices: ["0", "1", "2", "3"], answer: 2 },
+      { tag: "SCIENCE", q: "Which gas do plants take in to make food?", choices: ["Oxygen", "Carbon dioxide", "Nitrogen", "Helium"], answer: 1 },
+      { tag: "WORLD", q: "Which language is spoken in Brazil?", choices: ["Spanish", "Portuguese", "French", "English"], answer: 1 }
+    ],
+    8: [
+      { tag: "MATH", q: "144 ÷ 12 = ?", choices: ["10", "11", "12", "14"], answer: 2 },
+      { tag: "WORDS", q: "Which word means 'very big'?", choices: ["Tiny", "Enormous", "Quiet", "Slow"], answer: 1 },
+      { tag: "SCIENCE", q: "What is the hardest natural substance?", choices: ["Gold", "Iron", "Diamond", "Glass"], answer: 2 },
+      { tag: "WORLD", q: "Which country has the Great Wall?", choices: ["Japan", "China", "India", "Egypt"], answer: 1 },
+      { tag: "SCIENCE", q: "What is the boiling point of water in °C?", choices: ["0", "50", "100", "200"], answer: 2 }
+    ],
+    9: [
+      { tag: "MATH", q: "What is 9 squared?", choices: ["18", "72", "81", "99"], answer: 2 },
+      { tag: "WORDS", q: "Which word is spelled correctly?", choices: ["Necessary", "Necessery", "Necesary", "Neccesary"], answer: 0 },
+      { tag: "SCIENCE", q: "What force keeps us on the ground?", choices: ["Magnetism", "Gravity", "Friction", "Wind"], answer: 1 },
+      { tag: "ANIMALS", q: "What is the largest animal on Earth?", choices: ["Elephant", "Blue whale", "Giraffe", "Shark"], answer: 1 },
+      { tag: "MATH", q: "What is 3/4 of 20?", choices: ["10", "12", "15", "18"], answer: 2 }
+    ],
+    10: [
+      { tag: "MATH", q: "What is the square root of 169?", choices: ["11", "12", "13", "14"], answer: 2 },
+      { tag: "SCIENCE", q: "What is the chemical symbol for gold?", choices: ["Ag", "Au", "Gd", "Go"], answer: 1 },
+      { tag: "WORDS", q: "Which word is a palindrome?", choices: ["Level", "Lemon", "Apple", "River"], answer: 0 },
+      { tag: "MATH", q: "What is 25% of 80?", choices: ["15", "20", "25", "30"], answer: 1 },
+      { tag: "SPACE", q: "Which planet has the shortest day?", choices: ["Mercury", "Jupiter", "Venus", "Neptune"], answer: 1 }
+    ]
+  };
+
+  // ── DOM ────────────────────────────────────────────────────────────
+  const heartsEl = document.getElementById("hearts");
+  const levelEl = document.getElementById("level");
+  const scoreEl = document.getElementById("score");
+  const bestEl = document.getElementById("best");
+  const trackEl = document.getElementById("level-track");
+  const cardEl = document.getElementById("quiz-card");
+  const questionEl = document.getElementById("question");
+  const tagEl = document.getElementById("tag");
+  const streakEl = document.getElementById("streak");
+  const answersEl = document.getElementById("answers");
+  const feedbackEl = document.getElementById("feedback");
+  const overlayEl = document.getElementById("gameover");
+  const goEmojiEl = document.getElementById("go-emoji");
+  const goTitleEl = document.getElementById("go-title");
+  const goLevelEl = document.getElementById("go-level");
+  const goScoreEl = document.getElementById("go-score");
+  const goBestEl = document.getElementById("go-best");
+  const soundBtn = document.getElementById("sound-btn");
+
+  // ── State ──────────────────────────────────────────────────────────
+  let level = 1;
+  let score = 0;
+  let lives = START_LIVES;
+  let streak = 0;
+  let peakLevel = 1;
+  let currentShownChoices = [];
+  let currentCorrectIndex = 0;
+  let usedByLevel = {};
+  let locked = false;
+  let over = false;
+  let nextTimer = null;
+
+  let bestLevel = loadNumber("brain-ladder.best-level", 0);
+  let bestScore = loadNumber("brain-ladder.best-score", 0);
+  let soundOn = loadSound();
+
+  // ── Saved bits ─────────────────────────────────────────────────────
+  function loadNumber(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null) return fallback;
+      const n = Number(raw);
+      if (Number.isFinite(n) && n >= 0) return n;
+    } catch (err) { /* private mode */ }
+    return fallback;
+  }
+  function saveBest() {
+    try {
+      localStorage.setItem("brain-ladder.best-level", String(bestLevel));
+      localStorage.setItem("brain-ladder.best-score", String(bestScore));
+    } catch (err) { /* the score still shows this visit */ }
+  }
+  function loadSound() {
+    try { return localStorage.getItem("brain-ladder.sound") !== "off"; }
+    catch (err) { return true; }
+  }
+  function saveSound() {
+    try { localStorage.setItem("brain-ladder.sound", soundOn ? "on" : "off"); }
+    catch (err) { /* private mode */ }
+  }
+
+  // ── Small synthesised sounds ───────────────────────────────────────
+  let audioCtx = null;
+
+  function ensureAudio() {
+    if (!soundOn) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    } catch (err) {
+      audioCtx = null;
+    }
+  }
+  function beep(freq, dur, type, vol, slideTo, delay) {
+    if (!soundOn || !audioCtx) return;
+    try {
+      const t0 = audioCtx.currentTime + (delay || 0);
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type || "sine";
+      osc.frequency.setValueAtTime(freq, t0);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(vol || 0.04, t0 + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    } catch (err) {
+      /* Sound is a bonus, never a reason to break the game. */
+    }
+  }
+  function playCorrect(leveledUp) {
+    beep(660, 0.09, "sine", 0.04);
+    beep(880, 0.12, "sine", 0.04, null, 0.08);
+    if (leveledUp) beep(1100, 0.12, "sine", 0.035, null, 0.18);
+  }
+  function playWrong() { beep(220, 0.18, "sawtooth", 0.03, 120); }
+  function playGameOver() {
+    beep(392, 0.15, "triangle", 0.035);
+    beep(330, 0.15, "triangle", 0.035, null, 0.14);
+    beep(262, 0.26, "triangle", 0.04, null, 0.28);
+  }
+  function updateSoundButton() {
+    soundBtn.textContent = soundOn ? "🔊 Sound: on" : "🔇 Sound: off";
+  }
+  function toggleSound() {
+    soundOn = !soundOn;
+    saveSound();
+    updateSoundButton();
+    if (soundOn) {
+      ensureAudio();
+      beep(700, 0.08, "sine", 0.04);
+    }
+  }
+
+  // ── HUD + ladder ───────────────────────────────────────────────────
+  function buildTrack() {
+    trackEl.innerHTML = "";
+    for (let i = 1; i <= MAX_LEVEL; i++) {
+      const step = document.createElement("span");
+      step.className = "level-track__step";
+      trackEl.appendChild(step);
+    }
+  }
+  function updateTrack() {
+    const steps = trackEl.children;
+    for (let i = 0; i < steps.length; i++) {
+      const n = i + 1;
+      steps[i].classList.toggle("is-done", n < level);
+      steps[i].classList.toggle("is-now", n === level);
+    }
+  }
+  function updateHUD() {
+    heartsEl.textContent =
+      "❤️".repeat(Math.max(0, lives)) + "🖤".repeat(Math.max(0, START_LIVES - lives));
+    levelEl.textContent = level;
+    scoreEl.textContent = score;
+    bestEl.textContent = bestLevel > 0 ? bestLevel : "—";
+    streakEl.textContent = "🔥 " + streak;
+    streakEl.classList.toggle("is-hot", streak >= 3);
+    updateTrack();
+  }
+
+  // ── Questions ──────────────────────────────────────────────────────
+  function pickQuestion(lv) {
+    const key = Math.min(MAX_LEVEL, Math.max(1, lv));
+    const list = QUESTIONS[key];
+    let used = usedByLevel[key];
+    if (!used) {
+      used = new Set();
+      usedByLevel[key] = used;
+    }
+    let pool = [];
+    for (let i = 0; i < list.length; i++) {
+      if (!used.has(i)) pool.push(i);
+    }
+    if (pool.length === 0) {
+      used.clear();
+      for (let i = 0; i < list.length; i++) pool.push(i);
+    }
+    const idx = pool[Math.floor(Math.random() * pool.length)];
+    used.add(idx);
+    return list[idx];
+  }
+
+  function shuffleChoices(choices, answer) {
+    const order = [];
+    for (let i = 0; i < choices.length; i++) order.push(i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = order[i];
+      order[i] = order[j];
+      order[j] = t;
+    }
+    return {
+      items: order.map(function (i) { return choices[i]; }),
+      correct: order.indexOf(answer)
+    };
+  }
+
+  function loadQuestion() {
+    if (over) return;
+    locked = false;
+    feedbackEl.textContent = "";
+
+    const q = pickQuestion(level);
+    const shuffled = shuffleChoices(q.choices, q.answer);
+    currentShownChoices = shuffled.items;
+    currentCorrectIndex = shuffled.correct;
+
+    questionEl.textContent = q.q;
+    tagEl.textContent = q.tag;
+    answersEl.innerHTML = "";
+
+    for (let i = 0; i < shuffled.items.length; i++) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "answer";
+      btn.dataset.index = String(i);
+
+      const key = document.createElement("span");
+      key.className = "answer__key";
+      key.textContent = String.fromCharCode(65 + i);
+
+      const text = document.createElement("span");
+      text.className = "answer__text";
+      text.textContent = shuffled.items[i];
+
+      btn.appendChild(key);
+      btn.appendChild(text);
+      btn.addEventListener("click", function () { chooseAnswer(i); });
+      answersEl.appendChild(btn);
+    }
+
+    cardEl.classList.remove("is-new");
+    void cardEl.offsetWidth;
+    cardEl.classList.add("is-new");
+    updateHUD();
+  }
+
+  function chooseAnswer(i) {
+    if (locked || over) return;
+    ensureAudio();
+
+    const buttons = answersEl.querySelectorAll(".answer");
+    if (i < 0 || i >= buttons.length) return;
+    locked = true;
+
+    const correct = currentCorrectIndex;
+    const right = i === correct;
+
+    for (let j = 0; j < buttons.length; j++) {
+      buttons[j].disabled = true;
+      buttons[j].classList.add("is-dim");
+    }
+    buttons[i].classList.remove("is-dim");
+    buttons[i].classList.add(right ? "is-correct" : "is-wrong");
+    if (!right) {
+      buttons[correct].classList.remove("is-dim");
+      buttons[correct].classList.add("is-correct");
+    }
+
+    if (right) {
+      const gained = level * 10;
+      const oldLevel = level;
+      score += gained;
+      streak++;
+      level = Math.min(MAX_LEVEL, level + 1);
+      peakLevel = Math.max(peakLevel, level);
+      updateHUD();
+
+      if (level > oldLevel) {
+        feedbackEl.textContent = "✅ Correct! +" + gained + " · Level " + level + "!";
+      } else {
+        feedbackEl.textContent = "✅ Correct! +" + gained + " · Top level!";
+      }
+      playCorrect(level > oldLevel);
+      nextTimer = setTimeout(function () { loadQuestion(); }, 1000);
+    } else {
+      const oldLevel = level;
+      lives--;
+      streak = 0;
+      level = Math.max(1, level - 1);
+      updateHUD();
+
+      const correctText = currentShownChoices[correct];
+      if (oldLevel > level) {
+        feedbackEl.textContent = "❌ The answer is " + correctText + ". Back to Level " + level + ".";
+      } else {
+        feedbackEl.textContent = "❌ The answer is " + correctText + ".";
+      }
+      playWrong();
+
+      if (lives <= 0) {
+        nextTimer = setTimeout(function () { endGame(); }, 900);
+        return;
+      }
+      nextTimer = setTimeout(function () { loadQuestion(); }, 1700);
+    }
+  }
+
+  // ── Game over / restart ────────────────────────────────────────────
+  function endGame() {
+    over = true;
+    locked = true;
+    if (nextTimer) {
+      clearTimeout(nextTimer);
+      nextTimer = null;
+    }
+
+    if (peakLevel > bestLevel) bestLevel = peakLevel;
+    if (score > bestScore) bestScore = score;
+    saveBest();
+    updateHUD();
+
+    goLevelEl.textContent = peakLevel;
+    goScoreEl.textContent = score;
+    goBestEl.textContent = "Best: Level " + bestLevel + " · " + bestScore + " pts";
+
+    if (peakLevel >= MAX_LEVEL) {
+      goEmojiEl.textContent = "🏆";
+      goTitleEl.textContent = "You reached the top!";
+    } else {
+      goEmojiEl.textContent = "🧠";
+      goTitleEl.textContent = "Nice climbing!";
+    }
+    overlayEl.hidden = false;
+    playGameOver();
+  }
+
+  function newRun() {
+    if (nextTimer) {
+      clearTimeout(nextTimer);
+      nextTimer = null;
+    }
+    level = 1;
+    score = 0;
+    lives = START_LIVES;
+    streak = 0;
+    peakLevel = 1;
+    usedByLevel = {};
+    locked = false;
+    over = false;
+    overlayEl.hidden = true;
+    updateHUD();
+    loadQuestion();
+  }
+
+  function restartRun() {
+    newRun();
+    try {
+      document.querySelector(".proj__board").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (err) { /* older browser — the board is still right there */ }
+  }
+
+  // ── Input ──────────────────────────────────────────────────────────
+  document.addEventListener("keydown", function (e) {
+    const k = e.key.toLowerCase();
+
+    if (over) {
+      if (k === " " || k === "enter") {
+        e.preventDefault();
+        restartRun();
+      }
+      return;
+    }
+    if (locked) return;
+
+    let idx = -1;
+    if (k === "1" || k === "a") idx = 0;
+    else if (k === "2" || k === "b") idx = 1;
+    else if (k === "3" || k === "c") idx = 2;
+    else if (k === "4" || k === "d") idx = 3;
+
+    if (idx >= 0) {
+      e.preventDefault();
+      chooseAnswer(idx);
+    } else if (k === "r") {
+      e.preventDefault();
+      restartRun();
+    }
+  });
+
+  document.getElementById("restart").addEventListener("click", restartRun);
+  document.getElementById("play-again").addEventListener("click", restartRun);
+  soundBtn.addEventListener("click", toggleSound);
+
+  // ── Go! ────────────────────────────────────────────────────────────
+  buildTrack();
+  updateSoundButton();
+  newRun();
+})();
+</script>
+
+</body>
+</html>
