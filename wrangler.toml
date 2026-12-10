@@ -9,3 +9,8 @@ pages_build_output_dir = "dist"
 # binding = "DB_GAMES_SNAKE"
 # database_name = "games-snake"
 # database_id = "<uuid from wrangler d1 create>"
+
+[[d1_databases]]
+binding = "DB_LEARNING_BRAIN_LADDER"
+database_name = "learning-brain-ladder"
+database_id = "b17bbd07-addd-44d7-b383-4ac51659e655"

@@ -213,6 +213,129 @@
     color: var(--c1);
   }
 
+  /* ── online room bar ───────────────────────────── */
+  .versus {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: var(--bg);
+    border: var(--stroke);
+    border-radius: var(--r-xl);
+    box-shadow: var(--shadow-stamp);
+    padding: 8px 10px;
+    margin-bottom: 12px;
+  }
+  .versus[hidden] { display: none; }
+  .versus__side { flex: 1; min-width: 90px; }
+  .versus__side--friend { text-align: right; }
+  .versus__name {
+    display: block;
+    font-family: var(--f-display);
+    font-size: var(--t-sm);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .versus__stats {
+    font-family: var(--f-mono);
+    font-size: var(--t-xs);
+    color: var(--ink-soft);
+    white-space: nowrap;
+  }
+  .versus__stats.is-away { color: var(--c1); }
+  .versus__vs {
+    font-family: var(--f-display);
+    font-size: var(--t-sm);
+    color: var(--ink-soft);
+  }
+  .versus__tools {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .versus__code {
+    font-family: var(--f-mono);
+    font-size: var(--t-xs);
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    border-radius: var(--r-pill);
+    padding: 3px 8px;
+    white-space: nowrap;
+  }
+  .icon-btn {
+    appearance: none;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    box-shadow: 2px 2px 0 var(--ink);
+    font-size: 13px;
+    cursor: pointer;
+    transition: transform var(--dur-fast), box-shadow var(--dur-fast);
+  }
+  .icon-btn:hover { transform: translate(-1px,-1px); box-shadow: 3px 3px 0 var(--ink); }
+  .icon-btn:active { transform: translate(1px,1px); box-shadow: none; }
+
+  /* ── friend room modal ────────────────────────── */
+  .overlay--friend { z-index: 110; }
+  .overlay--friend .overlay__sub { margin-bottom: 4px; }
+  .room-form { text-align: left; }
+  .field-label {
+    display: block;
+    font-family: var(--f-mono);
+    font-size: var(--t-xs);
+    color: var(--ink-soft);
+    margin: 12px 0 4px;
+  }
+  .field {
+    width: 100%;
+    font-family: var(--f-body);
+    font-size: var(--t-base);
+    color: var(--ink);
+    background: var(--bg);
+    border: 2px solid var(--ink);
+    border-radius: var(--r-md);
+    padding: 10px 12px;
+  }
+  .field:focus { outline: 3px solid var(--c3); outline-offset: 2px; }
+  .field--code {
+    font-family: var(--f-mono);
+    font-size: var(--t-lg);
+    text-align: center;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+  }
+  .room-submit { width: 100%; justify-content: center; margin-top: 10px; }
+  .room-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 16px 0 2px;
+    font-family: var(--f-mono);
+    font-size: var(--t-xs);
+    color: var(--ink-soft);
+  }
+  .room-divider::before,
+  .room-divider::after {
+    content: "";
+    flex: 1;
+    height: 2px;
+    background: var(--paper-line);
+  }
+  .room-error {
+    min-height: 20px;
+    margin-top: 8px;
+    font-size: var(--t-sm);
+    color: var(--ink-soft);
+  }
+  .room-error.is-error { color: var(--c1); }
+
   /* ── sidebar ───────────────────────────────────── */
   .sidebar {
     width: 250px;
@@ -371,6 +494,23 @@
 
     <div class="game-wrap">
       <div class="quiz">
+        <div class="versus" id="versus" hidden>
+          <div class="versus__side">
+            <span class="versus__name">You <span class="versus__crown" id="you-crown" hidden>👑</span></span>
+            <span class="versus__stats" id="you-stats">Lv 1 · 0 pts</span>
+          </div>
+          <div class="versus__vs">VS</div>
+          <div class="versus__side versus__side--friend">
+            <span class="versus__name"><span class="versus__crown" id="friend-crown" hidden>👑</span> <span id="friend-name">Friend</span></span>
+            <span class="versus__stats" id="friend-stats">Waiting…</span>
+          </div>
+          <div class="versus__tools">
+            <span class="versus__code">ROOM <b id="room-code">—</b></span>
+            <button class="icon-btn" id="copy-invite" type="button" title="Copy invite link" aria-label="Copy invite link">🔗</button>
+            <button class="icon-btn" id="leave-room" type="button" title="Leave room" aria-label="Leave room">✕</button>
+          </div>
+        </div>
+
         <div class="level-track-wrap">
           <span class="level-track__label">🪜 LADDER</span>
           <div class="level-track" id="level-track" aria-hidden="true"></div>
@@ -404,6 +544,11 @@
           </div>
         </div>
         <div class="panel">
+          <h4>🌐 Play with a friend</h4>
+          <p class="panel__note" id="friend-note" style="margin-top:0;">Make a room, then share the code. You'll see each other's level and score live.</p>
+          <button class="btn btn--primary" id="friend-btn" type="button" style="width:100%;justify-content:center;margin-top:12px;">Play with a friend</button>
+        </div>
+        <div class="panel">
           <h4>🪜 The ladder</h4>
           <p class="panel__note" style="margin-top:0;">There are 10 levels. Level 1 is easy. Level 10 is really tough — can you reach the top?</p>
         </div>
@@ -415,12 +560,32 @@
       </aside>
     </div>
 
+    <div class="overlay overlay--friend" id="friend-overlay" hidden>
+      <div class="overlay__box">
+        <div class="overlay__emoji">🌐</div>
+        <h2 class="overlay__title">Play with a friend</h2>
+        <p class="overlay__sub">Make a room and share the code. You'll both answer questions and see each other's score live.</p>
+        <div class="room-form">
+          <label class="field-label" for="player-name">Your name</label>
+          <input class="field" id="player-name" maxlength="12" autocomplete="off" placeholder="Your name" />
+          <button class="btn btn--primary room-submit" id="create-room" type="button">Create a room</button>
+          <div class="room-divider"><span>or join a room</span></div>
+          <label class="field-label" for="room-code-input">Room code</label>
+          <input class="field field--code" id="room-code-input" maxlength="5" autocomplete="off" placeholder="ABCDE" />
+          <button class="btn room-submit" id="join-room" type="button">Join a room</button>
+          <p class="room-error" id="room-error" role="status" aria-live="polite"></p>
+        </div>
+        <button class="btn btn--ghost" id="close-friend" type="button">Close</button>
+      </div>
+    </div>
+
     <div class="overlay" id="gameover" hidden>
       <div class="overlay__box">
         <div class="overlay__emoji" id="go-emoji">🧠</div>
         <h2 class="overlay__title" id="go-title">Nice climbing!</h2>
         <p class="overlay__sub">You reached Level <b id="go-level">1</b> and scored <b id="go-score">0</b> points.</p>
         <p class="overlay__best" id="go-best">Best: Level 1 · 0 pts</p>
+        <p class="overlay__best" id="go-versus" hidden></p>
         <button class="btn btn--primary" id="play-again" type="button">Climb again</button>
       </div>
     </div>
@@ -528,6 +693,27 @@
   const goBestEl = document.getElementById("go-best");
   const soundBtn = document.getElementById("sound-btn");
 
+  const versusEl = document.getElementById("versus");
+  const youStatsEl = document.getElementById("you-stats");
+  const youCrownEl = document.getElementById("you-crown");
+  const friendNameEl = document.getElementById("friend-name");
+  const friendStatsEl = document.getElementById("friend-stats");
+  const friendCrownEl = document.getElementById("friend-crown");
+  const roomCodeEl = document.getElementById("room-code");
+  const copyInviteBtn = document.getElementById("copy-invite");
+  const leaveRoomBtn = document.getElementById("leave-room");
+  const friendPanel = document.getElementById("friend-panel");
+  const friendNoteEl = document.getElementById("friend-note");
+  const friendBtn = document.getElementById("friend-btn");
+  const friendOverlayEl = document.getElementById("friend-overlay");
+  const playerNameEl = document.getElementById("player-name");
+  const roomCodeInputEl = document.getElementById("room-code-input");
+  const createRoomBtn = document.getElementById("create-room");
+  const joinRoomBtn = document.getElementById("join-room");
+  const roomErrorEl = document.getElementById("room-error");
+  const closeFriendBtn = document.getElementById("close-friend");
+  const goVersusEl = document.getElementById("go-versus");
+
   // ── State ──────────────────────────────────────────────────────────
   let level = 1;
   let score = 0;
@@ -544,6 +730,14 @@
   let bestLevel = loadNumber("brain-ladder.best-level", 0);
   let bestScore = loadNumber("brain-ladder.best-score", 0);
   let soundOn = loadSound();
+
+  // Online room state. The saved room is loaded in initRoomUi(), after the
+  // storage key constants below have been initialised.
+  let room = null;
+  let roomState = null;
+  let pollTimer = null;
+  let syncing = false;
+  let pendingSync = false;
 
   // ── Saved bits ─────────────────────────────────────────────────────
   function loadNumber(key, fallback) {
@@ -568,6 +762,37 @@
   function saveSound() {
     try { localStorage.setItem("brain-ladder.sound", soundOn ? "on" : "off"); }
     catch (err) { /* private mode */ }
+  }
+  function loadRoom() {
+    try {
+      const raw = localStorage.getItem("brain-ladder.room");
+      if (!raw) return null;
+      const r = JSON.parse(raw);
+      if (!r || typeof r !== "object") return null;
+      if (typeof r.code !== "string" || !/^[A-Z0-9]{5}$/.test(r.code.toUpperCase())) return null;
+      if (r.slot !== 1 && r.slot !== 2) return null;
+      if (typeof r.token !== "string" || !r.token) return null;
+      if (typeof r.name !== "string") return null;
+      return { code: r.code.toUpperCase(), slot: r.slot, token: r.token, name: r.name.slice(0, 12) };
+    } catch (err) {
+      return null;
+    }
+  }
+  function saveRoom() {
+    try { localStorage.setItem("brain-ladder.room", JSON.stringify(room)); }
+    catch (err) { /* private mode — the room still works this visit */ }
+  }
+  function clearSavedRoom() {
+    try { localStorage.removeItem("brain-ladder.room"); }
+    catch (err) { /* ignore */ }
+  }
+  function savedName() {
+    try { return localStorage.getItem("brain-ladder.name") || ""; }
+    catch (err) { return ""; }
+  }
+  function rememberName(name) {
+    try { localStorage.setItem("brain-ladder.name", name); }
+    catch (err) { /* ignore */ }
   }
 
   // ── Small synthesised sounds ───────────────────────────────────────
@@ -654,6 +879,7 @@
     streakEl.textContent = "🔥 " + streak;
     streakEl.classList.toggle("is-hot", streak >= 3);
     updateTrack();
+    renderVersus();
   }
 
   // ── Questions ──────────────────────────────────────────────────────
@@ -770,6 +996,7 @@
         feedbackEl.textContent = "✅ Correct! +" + gained + " · Top level!";
       }
       playCorrect(level > oldLevel);
+      syncRoom();
       nextTimer = setTimeout(function () { loadQuestion(); }, 1000);
     } else {
       const oldLevel = level;
@@ -785,6 +1012,7 @@
         feedbackEl.textContent = "❌ The answer is " + correctText + ".";
       }
       playWrong();
+      syncRoom();
 
       if (lives <= 0) {
         nextTimer = setTimeout(function () { endGame(); }, 900);
@@ -807,6 +1035,7 @@
     if (score > bestScore) bestScore = score;
     saveBest();
     updateHUD();
+    syncRoom();
 
     goLevelEl.textContent = peakLevel;
     goScoreEl.textContent = score;
@@ -839,6 +1068,7 @@
     overlayEl.hidden = true;
     updateHUD();
     loadQuestion();
+    syncRoom();
   }
 
   function restartRun() {
@@ -848,8 +1078,273 @@
     } catch (err) { /* older browser — the board is still right there */ }
   }
 
+  // ── Online rooms ───────────────────────────────────────────────────
+  const ROOM_API = "/learning/brain-ladder/api";
+  const DEFAULT_FRIEND_NOTE = "Make a room, then share the code. You'll see each other's level and score live.";
+
+  async function roomApi(payload) {
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 8000);
+    try {
+      const res = await fetch(ROOM_API, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      let data = null;
+      try { data = await res.json(); } catch (err) { /* not JSON */ }
+      if (!res.ok || !data || !data.ok) {
+        throw new Error((data && data.error) || "Could not connect. Try again.");
+      }
+      return data;
+    } catch (err) {
+      if (err && (err.name === "AbortError" || err instanceof TypeError)) {
+        throw new Error("Could not connect. Try again.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function setRoomBusy(busy, message) {
+    createRoomBtn.disabled = busy;
+    joinRoomBtn.disabled = busy;
+    closeFriendBtn.disabled = busy;
+    if (busy) {
+      roomErrorEl.textContent = message || "";
+      roomErrorEl.classList.remove("is-error");
+    }
+  }
+  function showRoomError(message) {
+    roomErrorEl.textContent = message;
+    roomErrorEl.classList.add("is-error");
+  }
+  function openFriend() {
+    roomErrorEl.textContent = "";
+    roomErrorEl.classList.remove("is-error");
+    friendOverlayEl.hidden = false;
+    setTimeout(function () {
+      try { playerNameEl.focus(); } catch (err) { /* ignore */ }
+    }, 60);
+  }
+  function closeFriend() {
+    friendOverlayEl.hidden = true;
+  }
+
+  async function createRoom() {
+    if (room) return;
+    const name = String(playerNameEl.value || "").trim().slice(0, 12) || "Player 1";
+    rememberName(name);
+    setRoomBusy(true, "Making room…");
+    try {
+      const data = await roomApi({ action: "create", name: name });
+      enterRoom({ code: data.code, slot: data.slot, token: data.token, name: name }, data.room);
+      closeFriend();
+    } catch (err) {
+      showRoomError(err.message || "Could not make a room. Try again.");
+    } finally {
+      setRoomBusy(false);
+    }
+  }
+
+  async function joinRoom() {
+    if (room) return;
+    const code = String(roomCodeInputEl.value || "").trim().toUpperCase();
+    if (!/^[A-Z0-9]{5}$/.test(code)) {
+      showRoomError("Type the 5-letter room code.");
+      return;
+    }
+    const name = String(playerNameEl.value || "").trim().slice(0, 12) || "Player 2";
+    rememberName(name);
+    setRoomBusy(true, "Joining…");
+    try {
+      const data = await roomApi({ action: "join", code: code, name: name });
+      enterRoom({ code: data.code, slot: data.slot, token: data.token, name: name }, data.room);
+      closeFriend();
+    } catch (err) {
+      showRoomError(err.message || "Could not join the room.");
+    } finally {
+      setRoomBusy(false);
+    }
+  }
+
+  function enterRoom(info, state) {
+    room = info;
+    roomState = state || null;
+    saveRoom();
+    versusEl.hidden = false;
+    friendPanel.hidden = true;
+    renderVersus();
+    startPolling();
+    syncRoom();
+    try { history.replaceState({}, "", location.pathname); } catch (err) { /* ignore */ }
+  }
+
+  function startPolling() {
+    stopPolling();
+    pollTimer = setInterval(syncRoom, 2000);
+  }
+  function stopPolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  function renderVersus() {
+    if (!room) {
+      versusEl.hidden = true;
+      goVersusEl.hidden = true;
+      youCrownEl.hidden = true;
+      friendCrownEl.hidden = true;
+      return;
+    }
+
+    versusEl.hidden = false;
+    roomCodeEl.textContent = room.code;
+    youStatsEl.textContent = (over ? "Done" : "Lv " + level) + " · " + score + " pts";
+
+    const other = roomState && roomState.players
+      ? roomState.players.find(function (p) { return p.slot !== room.slot; })
+      : null;
+
+    if (!other) {
+      friendNameEl.textContent = "Friend";
+      friendStatsEl.textContent = "Waiting…";
+      friendStatsEl.classList.remove("is-away");
+      youCrownEl.hidden = true;
+      friendCrownEl.hidden = true;
+      goVersusEl.hidden = true;
+      return;
+    }
+
+    const away = Date.now() - Number(other.updated_at || 0) > 15000;
+    friendNameEl.textContent = other.name;
+    friendStatsEl.textContent =
+      (other.finished ? "Done" : "Lv " + other.level) +
+      " · " + other.score + " pts" +
+      (away ? " · Away" : "");
+    friendStatsEl.classList.toggle("is-away", away && !other.finished);
+
+    const youLead = score > other.score || (score === other.score && level > other.level);
+    const friendLead = other.score > score || (other.score === score && other.level > level);
+    youCrownEl.hidden = !youLead;
+    friendCrownEl.hidden = !friendLead;
+
+    if (over) {
+      goVersusEl.hidden = false;
+      goVersusEl.textContent =
+        other.name + ": " +
+        (other.finished ? "Done" : "Lv " + other.level) +
+        " · " + other.score + " pts";
+    } else {
+      goVersusEl.hidden = true;
+    }
+  }
+
+  async function syncRoom() {
+    if (!room) return;
+    if (syncing) {
+      pendingSync = true;
+      return;
+    }
+    syncing = true;
+    try {
+      const data = await roomApi({
+        action: "sync",
+        code: room.code,
+        slot: room.slot,
+        token: room.token,
+        level: level,
+        score: score,
+        lives: lives,
+        finished: over,
+      });
+      roomState = data.room;
+      renderVersus();
+    } catch (err) {
+      if (/Room not found|left it/i.test(err.message || "")) {
+        const oldCode = room.code;
+        leaveRoom(true);
+        friendNoteEl.textContent = "Room " + oldCode + " ended. Make a new one!";
+      }
+      // Otherwise the poll will retry; the solo game keeps working.
+    } finally {
+      syncing = false;
+      if (pendingSync) {
+        pendingSync = false;
+        syncRoom();
+      }
+    }
+  }
+
+  function leaveRoom(silent) {
+    if (!room) return;
+    const old = room;
+    stopPolling();
+    room = null;
+    roomState = null;
+    clearSavedRoom();
+    versusEl.hidden = true;
+    friendPanel.hidden = false;
+    goVersusEl.hidden = true;
+    youCrownEl.hidden = true;
+    friendCrownEl.hidden = true;
+    friendNoteEl.textContent = DEFAULT_FRIEND_NOTE;
+    if (!silent) {
+      roomApi({ action: "leave", code: old.code, slot: old.slot, token: old.token }).catch(function () {});
+    }
+  }
+
+  function copyInvite() {
+    if (!room) return;
+    const url = location.origin + "/learning/brain-ladder/?room=" + encodeURIComponent(room.code);
+    function flash(text) {
+      copyInviteBtn.textContent = text;
+      setTimeout(function () { copyInviteBtn.textContent = "🔗"; }, 1200);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () { flash("✓"); }).catch(function () { flash("!"); });
+    } else {
+      flash("!");
+    }
+  }
+
+  function initRoomUi() {
+    playerNameEl.value = savedName();
+    room = loadRoom();
+
+    if (room) {
+      versusEl.hidden = false;
+      friendPanel.hidden = true;
+      renderVersus();
+      startPolling();
+      syncRoom();
+      try { history.replaceState({}, "", location.pathname); } catch (err) { /* ignore */ }
+      return;
+    }
+
+    let code = "";
+    try {
+      code = (new URLSearchParams(location.search).get("room") || "").toUpperCase();
+    } catch (err) { /* ignore */ }
+
+    if (/^[A-Z0-9]{5}$/.test(code)) {
+      roomCodeInputEl.value = code;
+      openFriend();
+    }
+  }
+
   // ── Input ──────────────────────────────────────────────────────────
   document.addEventListener("keydown", function (e) {
+    // Don't answer the hidden question while the friend card or an input has
+    // the player's attention.
+    if (!friendOverlayEl.hidden) return;
+    const tag = e.target && e.target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+
     const k = e.key.toLowerCase();
 
     if (over) {
@@ -880,10 +1375,37 @@
   document.getElementById("play-again").addEventListener("click", restartRun);
   soundBtn.addEventListener("click", toggleSound);
 
+  friendBtn.addEventListener("click", openFriend);
+  closeFriendBtn.addEventListener("click", closeFriend);
+  createRoomBtn.addEventListener("click", createRoom);
+  joinRoomBtn.addEventListener("click", joinRoom);
+  leaveRoomBtn.addEventListener("click", function () { leaveRoom(false); });
+  copyInviteBtn.addEventListener("click", copyInvite);
+  roomCodeInputEl.addEventListener("input", function () {
+    roomCodeInputEl.value = roomCodeInputEl.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5);
+  });
+  roomCodeInputEl.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      joinRoom();
+    }
+  });
+  playerNameEl.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (roomCodeInputEl.value) joinRoom();
+      else createRoom();
+    }
+  });
+  friendOverlayEl.addEventListener("click", function (e) {
+    if (e.target === friendOverlayEl) closeFriend();
+  });
+
   // ── Go! ────────────────────────────────────────────────────────────
   buildTrack();
   updateSoundButton();
   newRun();
+  initRoomUi();
 })();
 </script>
 
