@@ -255,15 +255,22 @@
     gap: 5px;
     flex-wrap: wrap;
   }
-  .versus__code {
-    font-family: var(--f-mono);
+  .versus__invite {
+    appearance: none;
+    font-family: var(--f-display);
     font-size: var(--t-xs);
-    background: var(--surface);
+    font-weight: 600;
+    padding: 6px 10px;
     border: 2px solid var(--ink);
     border-radius: var(--r-pill);
-    padding: 3px 8px;
-    white-space: nowrap;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 2px 2px 0 var(--ink);
+    cursor: pointer;
+    transition: transform var(--dur-fast), box-shadow var(--dur-fast);
   }
+  .versus__invite:hover { transform: translate(-1px,-1px); box-shadow: 3px 3px 0 var(--ink); }
+  .versus__invite:active { transform: translate(1px,1px); box-shadow: none; }
   .icon-btn {
     appearance: none;
     width: 30px;
@@ -282,17 +289,9 @@
   .icon-btn:hover { transform: translate(-1px,-1px); box-shadow: 3px 3px 0 var(--ink); }
   .icon-btn:active { transform: translate(1px,1px); box-shadow: none; }
 
-  /* ── friend room modal ────────────────────────── */
+  /* ── friend room card ─────────────────────────── */
   .overlay--friend { z-index: 110; }
   .overlay--friend .overlay__sub { margin-bottom: 4px; }
-  .room-form { text-align: left; }
-  .field-label {
-    display: block;
-    font-family: var(--f-mono);
-    font-size: var(--t-xs);
-    color: var(--ink-soft);
-    margin: 12px 0 4px;
-  }
   .field {
     width: 100%;
     font-family: var(--f-body);
@@ -304,37 +303,20 @@
     padding: 10px 12px;
   }
   .field:focus { outline: 3px solid var(--c3); outline-offset: 2px; }
-  .field--code {
-    font-family: var(--f-mono);
-    font-size: var(--t-lg);
-    text-align: center;
-    letter-spacing: .18em;
-    text-transform: uppercase;
-  }
+  .field--link { font-family: var(--f-mono); font-size: var(--t-sm); }
   .room-submit { width: 100%; justify-content: center; margin-top: 10px; }
-  .room-divider {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 16px 0 2px;
-    font-family: var(--f-mono);
-    font-size: var(--t-xs);
-    color: var(--ink-soft);
-  }
-  .room-divider::before,
-  .room-divider::after {
-    content: "";
-    flex: 1;
-    height: 2px;
-    background: var(--paper-line);
-  }
   .room-error {
     min-height: 20px;
     margin-top: 8px;
     font-size: var(--t-sm);
     color: var(--ink-soft);
   }
-  .room-error.is-error { color: var(--c1); }
+  .join-wait {
+    font-family: var(--f-display);
+    font-size: var(--t-lg);
+    padding: 18px 0 8px;
+  }
+  .panel__note.is-error { color: var(--c1); }
 
   /* ── sidebar ───────────────────────────────────── */
   .sidebar {
@@ -505,9 +487,8 @@
             <span class="versus__stats" id="friend-stats">Waiting…</span>
           </div>
           <div class="versus__tools">
-            <span class="versus__code">ROOM <b id="room-code">—</b></span>
-            <button class="icon-btn" id="copy-invite" type="button" title="Copy invite link" aria-label="Copy invite link">🔗</button>
-            <button class="icon-btn" id="leave-room" type="button" title="Leave room" aria-label="Leave room">✕</button>
+            <button class="versus__invite" id="show-invite" type="button">🔗 Invite</button>
+            <button class="icon-btn" id="leave-room" type="button" title="Leave game" aria-label="Leave game">✕</button>
           </div>
         </div>
 
@@ -545,7 +526,7 @@
         </div>
         <div class="panel">
           <h4>🌐 Play with a friend</h4>
-          <p class="panel__note" id="friend-note" style="margin-top:0;">Make a room, then share the code. You'll see each other's level and score live.</p>
+          <p class="panel__note" id="friend-note" style="margin-top:0;">Click once, then send the link to your friend. That's it!</p>
           <button class="btn btn--primary" id="friend-btn" type="button" style="width:100%;justify-content:center;margin-top:12px;">Play with a friend</button>
         </div>
         <div class="panel">
@@ -562,20 +543,18 @@
 
     <div class="overlay overlay--friend" id="friend-overlay" hidden>
       <div class="overlay__box">
-        <div class="overlay__emoji">🌐</div>
-        <h2 class="overlay__title">Play with a friend</h2>
-        <p class="overlay__sub">Make a room and share the code. You'll both answer questions and see each other's score live.</p>
-        <div class="room-form">
-          <label class="field-label" for="player-name">Your name</label>
-          <input class="field" id="player-name" maxlength="12" autocomplete="off" placeholder="Your name" />
-          <button class="btn btn--primary room-submit" id="create-room" type="button">Create a room</button>
-          <div class="room-divider"><span>or join a room</span></div>
-          <label class="field-label" for="room-code-input">Room code</label>
-          <input class="field field--code" id="room-code-input" maxlength="5" autocomplete="off" placeholder="ABCDE" />
-          <button class="btn room-submit" id="join-room" type="button">Join a room</button>
-          <p class="room-error" id="room-error" role="status" aria-live="polite"></p>
+        <div class="overlay__emoji" id="friend-emoji">🔗</div>
+        <h2 class="overlay__title" id="friend-title">Send this to your friend</h2>
+        <p class="overlay__sub" id="friend-sub">When your friend opens the link, they'll join your game.</p>
+        <div id="invite-view">
+          <input class="field field--link" id="invite-link" readonly />
+          <button class="btn btn--primary room-submit" id="copy-link-btn" type="button">Copy link</button>
+          <p class="room-error" id="invite-status" role="status" aria-live="polite"></p>
         </div>
-        <button class="btn btn--ghost" id="close-friend" type="button">Close</button>
+        <div id="join-view" hidden>
+          <p class="join-wait">Joining your friend…</p>
+        </div>
+        <button class="btn btn--ghost" id="friend-done" type="button">Done</button>
       </div>
     </div>
 
@@ -699,19 +678,21 @@
   const friendNameEl = document.getElementById("friend-name");
   const friendStatsEl = document.getElementById("friend-stats");
   const friendCrownEl = document.getElementById("friend-crown");
-  const roomCodeEl = document.getElementById("room-code");
-  const copyInviteBtn = document.getElementById("copy-invite");
+  const showInviteBtn = document.getElementById("show-invite");
   const leaveRoomBtn = document.getElementById("leave-room");
   const friendPanel = document.getElementById("friend-panel");
   const friendNoteEl = document.getElementById("friend-note");
   const friendBtn = document.getElementById("friend-btn");
   const friendOverlayEl = document.getElementById("friend-overlay");
-  const playerNameEl = document.getElementById("player-name");
-  const roomCodeInputEl = document.getElementById("room-code-input");
-  const createRoomBtn = document.getElementById("create-room");
-  const joinRoomBtn = document.getElementById("join-room");
-  const roomErrorEl = document.getElementById("room-error");
-  const closeFriendBtn = document.getElementById("close-friend");
+  const friendEmojiEl = document.getElementById("friend-emoji");
+  const friendTitleEl = document.getElementById("friend-title");
+  const friendSubEl = document.getElementById("friend-sub");
+  const inviteViewEl = document.getElementById("invite-view");
+  const joinViewEl = document.getElementById("join-view");
+  const inviteLinkEl = document.getElementById("invite-link");
+  const copyLinkBtn = document.getElementById("copy-link-btn");
+  const inviteStatusEl = document.getElementById("invite-status");
+  const friendDoneBtn = document.getElementById("friend-done");
   const goVersusEl = document.getElementById("go-versus");
 
   // ── State ──────────────────────────────────────────────────────────
@@ -784,14 +765,6 @@
   }
   function clearSavedRoom() {
     try { localStorage.removeItem("brain-ladder.room"); }
-    catch (err) { /* ignore */ }
-  }
-  function savedName() {
-    try { return localStorage.getItem("brain-ladder.name") || ""; }
-    catch (err) { return ""; }
-  }
-  function rememberName(name) {
-    try { localStorage.setItem("brain-ladder.name", name); }
     catch (err) { /* ignore */ }
   }
 
@@ -1080,7 +1053,7 @@
 
   // ── Online rooms ───────────────────────────────────────────────────
   const ROOM_API = "/learning/brain-ladder/api";
-  const DEFAULT_FRIEND_NOTE = "Make a room, then share the code. You'll see each other's level and score live.";
+  const DEFAULT_FRIEND_NOTE = "Click once, then send the link to your friend. That's it!";
 
   async function roomApi(payload) {
     const controller = new AbortController();
@@ -1108,66 +1081,101 @@
     }
   }
 
-  function setRoomBusy(busy, message) {
-    createRoomBtn.disabled = busy;
-    joinRoomBtn.disabled = busy;
-    closeFriendBtn.disabled = busy;
-    if (busy) {
-      roomErrorEl.textContent = message || "";
-      roomErrorEl.classList.remove("is-error");
-    }
+  function inviteUrl() {
+    return room
+      ? location.origin + "/learning/brain-ladder/?play=" + encodeURIComponent(room.code)
+      : "";
   }
-  function showRoomError(message) {
-    roomErrorEl.textContent = message;
-    roomErrorEl.classList.add("is-error");
-  }
-  function openFriend() {
-    roomErrorEl.textContent = "";
-    roomErrorEl.classList.remove("is-error");
+
+  function showInviteCard() {
+    if (!room) return;
+    friendEmojiEl.textContent = "🔗";
+    friendTitleEl.textContent = "Send this to your friend";
+    friendSubEl.textContent = "When your friend opens the link, they'll join your game.";
+    inviteViewEl.hidden = false;
+    joinViewEl.hidden = true;
+    friendDoneBtn.hidden = false;
+    friendDoneBtn.textContent = "Done";
+    inviteLinkEl.value = inviteUrl();
+    inviteStatusEl.textContent = "";
     friendOverlayEl.hidden = false;
-    setTimeout(function () {
-      try { playerNameEl.focus(); } catch (err) { /* ignore */ }
-    }, 60);
   }
-  function closeFriend() {
+
+  function showJoining() {
+    friendEmojiEl.textContent = "🌐";
+    friendTitleEl.textContent = "Joining your friend…";
+    friendSubEl.textContent = "One second!";
+    inviteViewEl.hidden = true;
+    joinViewEl.hidden = false;
+    friendDoneBtn.hidden = true;
+    friendOverlayEl.hidden = false;
+  }
+
+  function showJoinError(message) {
+    friendEmojiEl.textContent = "😕";
+    friendTitleEl.textContent = "Couldn't join";
+    friendSubEl.textContent = message || "That game is full or already finished.";
+    inviteViewEl.hidden = true;
+    joinViewEl.hidden = true;
+    friendDoneBtn.hidden = false;
+    friendDoneBtn.textContent = "Play alone";
+    friendOverlayEl.hidden = false;
+  }
+
+  function closeFriendCard() {
     friendOverlayEl.hidden = true;
   }
 
-  async function createRoom() {
-    if (room) return;
-    const name = String(playerNameEl.value || "").trim().slice(0, 12) || "Player 1";
-    rememberName(name);
-    setRoomBusy(true, "Making room…");
-    try {
-      const data = await roomApi({ action: "create", name: name });
-      enterRoom({ code: data.code, slot: data.slot, token: data.token, name: name }, data.room);
-      closeFriend();
-    } catch (err) {
-      showRoomError(err.message || "Could not make a room. Try again.");
-    } finally {
-      setRoomBusy(false);
+  function copyInviteLink() {
+    const url = inviteLinkEl.value || inviteUrl();
+    if (!url) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () {
+        inviteStatusEl.textContent = "Copied!";
+      }).catch(function () {
+        inviteStatusEl.textContent = "Tap the link to select it, then copy.";
+      });
+    } else {
+      inviteStatusEl.textContent = "Tap the link to select it, then copy.";
     }
   }
 
-  async function joinRoom() {
-    if (room) return;
-    const code = String(roomCodeInputEl.value || "").trim().toUpperCase();
-    if (!/^[A-Z0-9]{5}$/.test(code)) {
-      showRoomError("Type the 5-letter room code.");
+  async function startFriendRoom() {
+    if (room) {
+      showInviteCard();
       return;
     }
-    const name = String(playerNameEl.value || "").trim().slice(0, 12) || "Player 2";
-    rememberName(name);
-    setRoomBusy(true, "Joining…");
+    friendNoteEl.classList.remove("is-error");
+    friendNoteEl.textContent = "Making a link for your friend…";
+    friendBtn.disabled = true;
+    friendBtn.textContent = "Making a link…";
     try {
-      const data = await roomApi({ action: "join", code: code, name: name });
-      enterRoom({ code: data.code, slot: data.slot, token: data.token, name: name }, data.room);
-      closeFriend();
+      const data = await roomApi({ action: "create", name: "Host" });
+      enterRoom({ code: data.code, slot: data.slot, token: data.token, name: "Host" }, data.room);
+      showInviteCard();
     } catch (err) {
-      showRoomError(err.message || "Could not join the room.");
+      friendNoteEl.textContent = "Could not connect. Try again.";
+      friendNoteEl.classList.add("is-error");
     } finally {
-      setRoomBusy(false);
+      friendBtn.disabled = false;
+      friendBtn.textContent = "Play with a friend";
     }
+  }
+
+  async function autoJoin(code) {
+    if (room) leaveRoom(true);
+    showJoining();
+    try {
+      const data = await roomApi({ action: "join", code: code, name: "Friend" });
+      enterRoom({ code: data.code, slot: data.slot, token: data.token, name: "Friend" }, data.room);
+      friendOverlayEl.hidden = true;
+    } catch (err) {
+      const cannotConnect = /connect/i.test(err.message || "");
+      showJoinError(cannotConnect
+        ? "Could not connect. Try again."
+        : "That game is full or already finished. Ask your friend for a new link.");
+    }
+    try { history.replaceState({}, "", location.pathname); } catch (err) { /* ignore */ }
   }
 
   function enterRoom(info, state) {
@@ -1203,7 +1211,6 @@
     }
 
     versusEl.hidden = false;
-    roomCodeEl.textContent = room.code;
     youStatsEl.textContent = (over ? "Done" : "Lv " + level) + " · " + score + " pts";
 
     const other = roomState && roomState.players
@@ -1221,7 +1228,7 @@
     }
 
     const away = Date.now() - Number(other.updated_at || 0) > 15000;
-    friendNameEl.textContent = other.name;
+    friendNameEl.textContent = "Friend";
     friendStatsEl.textContent =
       (other.finished ? "Done" : "Lv " + other.level) +
       " · " + other.score + " pts" +
@@ -1236,7 +1243,7 @@
     if (over) {
       goVersusEl.hidden = false;
       goVersusEl.textContent =
-        other.name + ": " +
+        "Friend: " +
         (other.finished ? "Done" : "Lv " + other.level) +
         " · " + other.score + " pts";
     } else {
@@ -1266,9 +1273,8 @@
       renderVersus();
     } catch (err) {
       if (/Room not found|left it/i.test(err.message || "")) {
-        const oldCode = room.code;
         leaveRoom(true);
-        friendNoteEl.textContent = "Room " + oldCode + " ended. Make a new one!";
+        friendNoteEl.textContent = "That game ended. Click Play with a friend to make a new link!";
       }
       // Otherwise the poll will retry; the solo game keeps working.
     } finally {
@@ -1293,28 +1299,35 @@
     youCrownEl.hidden = true;
     friendCrownEl.hidden = true;
     friendNoteEl.textContent = DEFAULT_FRIEND_NOTE;
+    friendNoteEl.classList.remove("is-error");
     if (!silent) {
       roomApi({ action: "leave", code: old.code, slot: old.slot, token: old.token }).catch(function () {});
     }
   }
 
-  function copyInvite() {
-    if (!room) return;
-    const url = location.origin + "/learning/brain-ladder/?room=" + encodeURIComponent(room.code);
-    function flash(text) {
-      copyInviteBtn.textContent = text;
-      setTimeout(function () { copyInviteBtn.textContent = "🔗"; }, 1200);
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(function () { flash("✓"); }).catch(function () { flash("!"); });
-    } else {
-      flash("!");
-    }
-  }
-
   function initRoomUi() {
-    playerNameEl.value = savedName();
     room = loadRoom();
+
+    let code = "";
+    try {
+      const params = new URLSearchParams(location.search);
+      code = (params.get("play") || params.get("room") || "").toUpperCase();
+    } catch (err) { /* ignore */ }
+
+    if (/^[A-Z0-9]{5}$/.test(code)) {
+      // Invite links join by themselves.
+      if (room && room.code === code) {
+        versusEl.hidden = false;
+        friendPanel.hidden = true;
+        renderVersus();
+        startPolling();
+        syncRoom();
+        try { history.replaceState({}, "", location.pathname); } catch (err) { /* ignore */ }
+      } else {
+        autoJoin(code);
+      }
+      return;
+    }
 
     if (room) {
       versusEl.hidden = false;
@@ -1322,18 +1335,6 @@
       renderVersus();
       startPolling();
       syncRoom();
-      try { history.replaceState({}, "", location.pathname); } catch (err) { /* ignore */ }
-      return;
-    }
-
-    let code = "";
-    try {
-      code = (new URLSearchParams(location.search).get("room") || "").toUpperCase();
-    } catch (err) { /* ignore */ }
-
-    if (/^[A-Z0-9]{5}$/.test(code)) {
-      roomCodeInputEl.value = code;
-      openFriend();
     }
   }
 
@@ -1375,30 +1376,14 @@
   document.getElementById("play-again").addEventListener("click", restartRun);
   soundBtn.addEventListener("click", toggleSound);
 
-  friendBtn.addEventListener("click", openFriend);
-  closeFriendBtn.addEventListener("click", closeFriend);
-  createRoomBtn.addEventListener("click", createRoom);
-  joinRoomBtn.addEventListener("click", joinRoom);
+  friendBtn.addEventListener("click", startFriendRoom);
+  showInviteBtn.addEventListener("click", showInviteCard);
+  copyLinkBtn.addEventListener("click", copyInviteLink);
+  friendDoneBtn.addEventListener("click", closeFriendCard);
   leaveRoomBtn.addEventListener("click", function () { leaveRoom(false); });
-  copyInviteBtn.addEventListener("click", copyInvite);
-  roomCodeInputEl.addEventListener("input", function () {
-    roomCodeInputEl.value = roomCodeInputEl.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5);
-  });
-  roomCodeInputEl.addEventListener("keydown", function (e) {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      joinRoom();
-    }
-  });
-  playerNameEl.addEventListener("keydown", function (e) {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (roomCodeInputEl.value) joinRoom();
-      else createRoom();
-    }
-  });
+  inviteLinkEl.addEventListener("click", function () { inviteLinkEl.select(); });
   friendOverlayEl.addEventListener("click", function (e) {
-    if (e.target === friendOverlayEl) closeFriend();
+    if (e.target === friendOverlayEl) closeFriendCard();
   });
 
   // ── Go! ────────────────────────────────────────────────────────────
