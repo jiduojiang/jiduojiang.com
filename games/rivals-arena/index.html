@@ -662,6 +662,8 @@
     background: var(--c2);
     border-radius: var(--r-pill);
   }
+  .ability b { font-family: var(--f-display); font-size: var(--t-sm); line-height: 1; }
+  .ability.is-dim { opacity: .45; }
   .jump-pips { display: inline-flex; gap: 3px; }
   .jump-pip {
     width: 10px;
@@ -751,13 +753,13 @@
   }
   .menu-card {
     width: 100%;
-    max-width: 720px;
+    max-width: 900px;
     margin: auto;
     background: var(--surface);
     border: var(--stroke);
     border-radius: var(--r-2xl);
     box-shadow: var(--shadow-stamp-lg);
-    padding: 20px 22px 16px;
+    padding: 12px 20px 9px;
     animation: popIn .28s var(--ease-bounce);
   }
 
@@ -766,7 +768,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 12px;
+    margin-bottom: 5px;
   }
   .menu-kicker {
     display: inline-block;
@@ -784,9 +786,9 @@
   }
   .menu-title {
     font-family: var(--f-display);
-    font-size: clamp(30px, 5vw, 42px);
+    font-size: clamp(26px, 4vw, 32px);
     font-weight: 700;
-    margin-top: 6px;
+    margin-top: 4px;
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
@@ -798,7 +800,7 @@
     transform: rotate(-3deg);
     white-space: nowrap;
   }
-  .menu-sub { margin-top: 4px; color: var(--ink-soft); font-size: var(--t-md); line-height: 1.3; }
+  .menu-sub { margin-top: 3px; color: var(--ink-soft); font-size: var(--t-base); line-height: 1.3; }
   .record-chip {
     flex-shrink: 0;
     align-self: center;
@@ -814,16 +816,16 @@
   .menu-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px 18px;
-    margin-bottom: 10px;
+    gap: 6px 18px;
+    margin-bottom: 5px;
   }
-  .menu-section { margin-bottom: 10px; }
+  .menu-section { margin-bottom: 7px; }
   .menu-row .menu-section { margin-bottom: 0; }
   .menu-label {
     font-family: var(--f-display);
     font-weight: 600;
-    font-size: var(--t-md);
-    margin-bottom: 6px;
+    font-size: var(--t-base);
+    margin-bottom: 4px;
   }
   .menu-label__hint { font-family: var(--f-body); font-weight: 400; font-size: var(--t-sm); color: var(--ink-soft); }
 
@@ -838,7 +840,7 @@
     background: var(--surface);
     border: 2.5px solid var(--ink);
     border-radius: var(--r-pill);
-    padding: 8px 14px;
+    padding: 6px 13px;
     box-shadow: 3px 3px 0 var(--ink);
     cursor: pointer;
     display: inline-flex;
@@ -855,23 +857,25 @@
   .loadouts {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 10px;
+    gap: 7px;
   }
   .loadout {
     --wcolor: var(--c3);
     position: relative;
     appearance: none;
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 5px;
+    flex-direction: row;
+    align-items: center;
+    align-content: flex-start;
+    flex-wrap: wrap;
+    gap: 3px 5px;
     text-align: left;
     font-family: var(--f-body);
     color: var(--ink);
     background: var(--surface);
     border: 2.5px solid var(--ink);
     border-radius: var(--r-lg);
-    padding: 9px 10px 8px;
+    padding: 5px 8px 5px;
     box-shadow: 2px 2px 0 var(--ink);
     cursor: pointer;
     transition: transform var(--dur-fast), box-shadow var(--dur-fast), background var(--dur);
@@ -901,14 +905,14 @@
     font-size: 16px;
     transform: rotate(8deg);
   }
-  .loadout__top { display: flex; align-items: center; gap: 7px; }
+  .loadout__top { display: flex; align-items: center; gap: 6px; min-height: 26px; flex: 1 1 auto; min-width: 0; }
   .loadout__emoji {
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
     flex-shrink: 0;
     display: grid;
     place-items: center;
-    font-size: 21px;
+    font-size: 19px;
     line-height: 1;
     background: var(--wcolor);
     border: 2px solid var(--ink);
@@ -916,17 +920,69 @@
     box-shadow: 2px 2px 0 var(--ink);
   }
   .loadout.is-active .loadout__emoji { background: var(--surface); }
-  .loadout__name { font-family: var(--f-display); font-weight: 700; font-size: var(--t-md); line-height: 1; }
-  .loadout__desc { font-size: var(--t-sm); line-height: 1.3; color: var(--ink); }
+  .loadout__name { font-family: var(--f-display); font-weight: 700; font-size: var(--t-base); line-height: 1.05; }
+  .loadout__desc {
+    display: none;
+    flex-basis: 100%;
+    order: 3;
+    font-size: var(--t-sm);
+    line-height: 1.2;
+    color: var(--ink);
+    text-align: left;
+  }
+  .loadout.is-active .loadout__desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .loadout.is-active .loadout__tag { display: none; }
   .loadout__tag {
-    margin-top: auto;
+    flex-shrink: 0;
     font-family: var(--f-mono);
     font-size: var(--t-xs);
     font-weight: 500;
     background: rgba(255,255,255,.78);
     border: 1.5px solid var(--ink);
     border-radius: var(--r-pill);
-    padding: 1px 7px;
+    padding: 0 6px;
+    line-height: 1.45;
+  }
+  .kit-row {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 5px 14px;
+    margin-top: 5px;
+  }
+  .kit-label {
+    font-family: var(--f-display);
+    font-weight: 600;
+    font-size: var(--t-sm);
+    margin-bottom: 4px;
+  }
+  .kit-note { font-family: var(--f-body); font-weight: 400; color: var(--ink-soft); }
+  .kit-seg { gap: 6px; }
+  .choice--sm {
+    font-size: var(--t-sm);
+    padding: 6px 10px;
+    box-shadow: 2px 2px 0 var(--ink);
+  }
+  .choice--sm.is-active { box-shadow: 2px 2px 0 var(--ink); }
+  .kit-utility {
+    margin-top: 7px;
+    font-size: var(--t-sm);
+    color: var(--ink-soft);
+    line-height: 1.3;
+  }
+  .kit-utility b {
+    color: var(--ink);
+    background: var(--bg);
+    border: 1.5px solid var(--ink);
+    border-radius: 6px;
+    padding: 0 5px;
+    font-family: var(--f-mono);
+    font-size: var(--t-xs);
+    box-shadow: 1px 1px 0 var(--ink);
   }
 
   .menu-foot {
@@ -934,7 +990,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 14px;
-    margin-top: 12px;
+    margin-top: 6px;
   }
   .menu-keys {
     display: flex;
@@ -970,8 +1026,8 @@
     justify-content: space-between;
     gap: 10px;
     flex-wrap: wrap;
-    margin-top: 10px;
-    padding-top: 9px;
+    margin-top: 5px;
+    padding-top: 5px;
     border-top: 2px dashed var(--paper-line);
   }
   .sound-pill { font-family: var(--f-body); }
@@ -1062,6 +1118,22 @@
     transform: translate(calc(-50% + var(--kx, 0px)), calc(-50% + var(--ky, 0px)));
     pointer-events: none;
   }
+  .touch-extras {
+    position: absolute;
+    left: 14px;
+    bottom: 134px;
+    display: flex;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .touch-extras .tbtn {
+    width: 46px;
+    height: 46px;
+    font-size: 20px;
+    pointer-events: auto;
+  }
+  .tbtn--melee { background: var(--c2); }
+  .tbtn--grenade { background: var(--c4); }
   .touch-btns {
     position: absolute;
     right: 12px;
@@ -1193,8 +1265,7 @@
   /* ─── responsive ───────────────────────────────── */
   @media (max-width: 860px) {
     .roster { display: none; }
-    .loadouts { grid-template-columns: repeat(2, 1fr); }
-    .menu-card { max-width: 620px; }
+    .menu-card { max-width: 900px; }
   }
   @media (max-width: 720px) {
     .proj { padding: 22px 14px 56px; }
@@ -1210,10 +1281,16 @@
     .record-chip { align-self: flex-start; font-size: var(--t-xs); padding: 4px 8px; margin-top: 4px; white-space: normal; max-width: 46%; text-align: center; line-height: 1.25; }
     .menu-label { font-size: var(--t-base); margin-bottom: 5px; }
     .choice { padding: 7px 11px; font-size: var(--t-base); }
-    .loadout { padding: 8px; gap: 4px; }
-    .loadout__desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .loadout__name { font-size: var(--t-base); }
-    .loadout__tag { font-size: 11px; }
+    .loadouts { grid-template-columns: repeat(2, 1fr); gap: 7px; }
+    .loadout { padding: 6px 8px; gap: 6px; flex-direction: row; flex-wrap: nowrap; align-items: center; }
+    .loadout__top { flex: 1 1 auto; gap: 6px; min-height: 26px; min-width: 0; }
+    .loadout__emoji { width: 26px; height: 26px; font-size: 16px; }
+    .loadout__desc, .loadout.is-active .loadout__desc { display: none; }
+    .loadout__name { font-size: var(--t-sm); }
+    .loadout__tag { display: none; }
+    .kit-row { grid-template-columns: 1fr; gap: 5px; margin-top: 6px; }
+    .kit-seg { gap: 5px; }
+    .choice--sm { padding: 5px 9px; }
     .menu-foot { flex-direction: column-reverse; align-items: stretch; gap: 8px; margin-top: 8px; }
     .menu-play { width: 100%; justify-content: center; font-size: var(--t-lg); padding: 10px 18px; }
     .menu-keys { gap: 2px 10px; font-size: var(--t-sm); }
@@ -1252,6 +1329,8 @@
     .weapon__name { font-size: var(--t-sm); }
     .stick { width: 96px; height: 96px; left: 10px; bottom: 10px; }
     .stick__knob { width: 42px; height: 42px; }
+    .touch-extras { left: 10px; bottom: 116px; gap: 6px; }
+    .touch-extras .tbtn { width: 42px; height: 42px; font-size: 19px; }
     .touch-btns { right: 10px; bottom: 10px; gap: 6px; }
     .tbtn { width: 48px; height: 48px; font-size: 21px; }
     .tbtn--fire { height: 54px; font-size: 25px; }
@@ -1279,7 +1358,7 @@
     <div class="proj__emoji">⚔️</div>
     <div>
       <h1 class="proj__title">Rivals Arena</h1>
-      <p class="proj__sub">Pick a blaster, dash, double jump — first to 5 rounds wins!</p>
+      <p class="proj__sub">Pick a Rivals loadout, dash, double jump — first to 5 rounds wins!</p>
     </div>
   </div>
 
@@ -1346,7 +1425,7 @@
             <div class="vital__row">
               <span class="vital__emoji" aria-hidden="true">❤️</span>
               <span class="vital__label">HEALTH</span>
-              <span class="vital__num" id="hudHp">100</span>
+              <span class="vital__num" id="hudHp">150</span>
             </div>
             <div class="meter"><div class="meter__fill" id="hudHpBar"></div></div>
           </div>
@@ -1354,17 +1433,20 @@
             <div class="weapon__main">
               <span class="weapon__emoji" id="hudWeaponEmoji" aria-hidden="true">🔫</span>
               <div class="weapon__info">
-                <div class="weapon__name" id="hudWeaponName">Blaster</div>
-                <div class="weapon__ammo" id="hudAmmoWrap"><span id="hudAmmo">24</span><span class="ammo-sep"> / ∞</span></div>
+                <div class="weapon__name" id="hudWeaponName">Assault Rifle</div>
+                <div class="weapon__ammo" id="hudAmmoWrap"><span id="hudAmmo">30</span><span class="ammo-sep"> / ∞</span></div>
               </div>
               <div class="weapon__side">
-                <span class="weapon__alt" id="hudAltName">2 · Pop Pistol</span>
+                <span class="weapon__alt" id="hudAltName">2 · Handgun</span>
               </div>
             </div>
             <div class="reload-bar" id="reloadBar" hidden><div class="reload-bar__fill" id="reloadFill"></div></div>
             <div class="ability-row">
               <div class="ability" id="dashChip" title="Dash cooldown (Shift)"><span>⚡</span><span class="ability__bar"><i id="dashFill"></i></span></div>
               <div class="ability" id="jumpChip" title="Double jumps (Space)"><span>🦘</span><span class="jump-pips"><i class="jump-pip" id="jumpPip1"></i><i class="jump-pip" id="jumpPip2"></i></span></div>
+              <div class="ability" id="meleeChip" title="Quick melee (F)"><span id="hudMeleeEmoji">👊</span><span id="hudMeleeKey">F</span></div>
+              <div class="ability" id="grenadeChip" title="Grenade (G)"><span>💣</span><b id="hudGrenades">2</b></div>
+              <div class="ability" id="airblastChip" title="Airblast (Right click)" hidden><span>💨</span><span class="ability__bar"><i id="airblastFill"></i></span></div>
             </div>
           </div>
         </div>
@@ -1374,6 +1456,10 @@
 
       <div class="touch" id="touch" hidden>
         <div class="stick" id="stick"><div class="stick__knob" id="stickKnob"></div></div>
+        <div class="touch-extras">
+          <button class="tbtn tbtn--melee" data-touch="melee" type="button" aria-label="Melee attack" title="Melee">👊</button>
+          <button class="tbtn tbtn--grenade" data-touch="grenade" type="button" aria-label="Throw grenade" title="Grenade">💣</button>
+        </div>
         <div class="touch-btns">
           <button class="tbtn tbtn--switch" data-touch="switch" type="button" aria-label="Switch weapon" title="Switch weapon">🔄</button>
           <button class="tbtn tbtn--jump" data-touch="jump" type="button" aria-label="Jump" title="Jump">🦘</button>
@@ -1389,7 +1475,7 @@
             <div>
               <span class="menu-kicker">⚔️ ARENA BATTLE</span>
               <h2 class="menu-title">Rivals Arena <span class="hand-note menu-hand">first to 5 wins!</span></h2>
-              <p class="menu-sub">Pick a blaster, dodge the rival bots, and win the rounds!</p>
+              <p class="menu-sub">Build your Rivals loadout, outplay the rival bots, and win the rounds!</p>
             </div>
             <div class="record-chip" id="recordChip">🏆 0 wins</div>
           </div>
@@ -1414,28 +1500,68 @@
           </div>
 
           <div class="menu-section">
-            <div class="menu-label">🔫 Pick your blaster <span class="menu-label__hint">— click one!</span></div>
+            <div class="menu-label">🔫 Primary weapon <span class="menu-label__hint">— click one!</span></div>
             <div class="loadouts" id="loadoutPick" role="group" aria-label="Primary weapon">
-              <button class="loadout is-active" data-weapon="blaster" type="button" style="--wcolor: var(--c3)">
-                <span class="loadout__top"><span class="loadout__emoji">🔫</span><span class="loadout__name">Blaster</span></span>
-                <span class="loadout__desc">Fast auto blaster. Great all-rounder.</span>
-                <span class="loadout__tag">All-round</span>
+              <button class="loadout is-active" data-primary="ar" type="button" style="--wcolor: var(--c3)">
+                <span class="loadout__top"><span class="loadout__emoji">🔫</span><span class="loadout__name">Assault Rifle</span></span>
+                <span class="loadout__desc">Free auto rifle. Great all-rounder.</span>
+                <span class="loadout__tag">Starter</span>
               </button>
-              <button class="loadout" data-weapon="scatter" type="button" style="--wcolor: var(--c1)">
-                <span class="loadout__top"><span class="loadout__emoji">💥</span><span class="loadout__name">Scatter</span></span>
-                <span class="loadout__desc">Close-range burst. Super strong up close!</span>
+              <button class="loadout" data-primary="shotgun" type="button" style="--wcolor: var(--c1)">
+                <span class="loadout__top"><span class="loadout__emoji">💥</span><span class="loadout__name">Shotgun</span></span>
+                <span class="loadout__desc">7-pellet blast. Wins up close!</span>
                 <span class="loadout__tag">Close range</span>
               </button>
-              <button class="loadout" data-weapon="sharpshooter" type="button" style="--wcolor: var(--c5)">
-                <span class="loadout__top"><span class="loadout__emoji">🎯</span><span class="loadout__name">Sharpshooter</span></span>
-                <span class="loadout__desc">Long-range laser. Right-click zoom.</span>
+              <button class="loadout" data-primary="burst" type="button" style="--wcolor: var(--c5)">
+                <span class="loadout__top"><span class="loadout__emoji">⚡</span><span class="loadout__name">Burst Rifle</span></span>
+                <span class="loadout__desc">3-shot burst. Deadly at mid range.</span>
+                <span class="loadout__tag">Burst</span>
+              </button>
+              <button class="loadout" data-primary="rpg" type="button" style="--wcolor: var(--c4)">
+                <span class="loadout__top"><span class="loadout__emoji">🚀</span><span class="loadout__name">RPG</span></span>
+                <span class="loadout__desc">Rockets with splash. Rocket-jump!</span>
+                <span class="loadout__tag">Splash</span>
+              </button>
+              <button class="loadout" data-primary="sniper" type="button" style="--wcolor: var(--c2)">
+                <span class="loadout__top"><span class="loadout__emoji">🔭</span><span class="loadout__name">Sniper</span></span>
+                <span class="loadout__desc">Zoom in. Headshots are one-shot!</span>
                 <span class="loadout__tag">Sniper</span>
               </button>
-              <button class="loadout" data-weapon="boomtube" type="button" style="--wcolor: var(--c4)">
-                <span class="loadout__top"><span class="loadout__emoji">🚀</span><span class="loadout__name">Boom Tube</span></span>
-                <span class="loadout__desc">Splash rockets & rocket-jump!</span>
-                <span class="loadout__tag">Rockets</span>
+              <button class="loadout" data-primary="flame" type="button" style="--wcolor: var(--c1)">
+                <span class="loadout__top"><span class="loadout__emoji">🔥</span><span class="loadout__name">Flamethrower</span></span>
+                <span class="loadout__desc">Flame stream + airblast push!</span>
+                <span class="loadout__tag">Flame</span>
               </button>
+              <button class="loadout" data-primary="minigun" type="button" style="--wcolor: var(--c6)">
+                <span class="loadout__top"><span class="loadout__emoji">🌪️</span><span class="loadout__name">Minigun</span></span>
+                <span class="loadout__desc">Spins up into a bullet storm!</span>
+                <span class="loadout__tag">Heavy</span>
+              </button>
+              <button class="loadout" data-primary="gl" type="button" style="--wcolor: var(--c4)">
+                <span class="loadout__top"><span class="loadout__emoji">🧨</span><span class="loadout__name">Grenade Launcher</span></span>
+                <span class="loadout__desc">Lobbed grenades over cover!</span>
+                <span class="loadout__tag">Lobber</span>
+              </button>
+            </div>
+
+            <div class="kit-row">
+              <div class="kit-group">
+                <div class="kit-label">✨ Sidearm <span class="kit-note">· key 2</span></div>
+                <div class="seg kit-seg" id="secondaryPick" role="group" aria-label="Sidearm">
+                  <button class="choice choice--sm is-active" data-secondary="handgun" type="button">✨ Handgun</button>
+                  <button class="choice choice--sm" data-secondary="uzi" type="button">💨 Uzi</button>
+                  <button class="choice choice--sm" data-secondary="revolver" type="button">🤠 Revolver</button>
+                  <button class="choice choice--sm" data-secondary="shorty" type="button">💥 Shorty</button>
+                </div>
+              </div>
+              <div class="kit-group">
+                <div class="kit-label">👊 Melee <span class="kit-note">· key F</span></div>
+                <div class="seg kit-seg" id="meleePick" role="group" aria-label="Melee weapon">
+                  <button class="choice choice--sm is-active" data-melee="fists" type="button">👊 Fists</button>
+                  <button class="choice choice--sm" data-melee="knife" type="button">🔪 Knife</button>
+                  <button class="choice choice--sm" data-melee="katana" type="button">🗡️ Katana</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1483,11 +1609,13 @@
 
     <div class="hint-strip" aria-hidden="true">
       <span><b>WASD</b> move</span>
-      <span><b>Mouse</b> aim · click shoot · right-click zoom</span>
+      <span><b>Mouse</b> aim · click shoot · right-click zoom / airblast</span>
       <span><b>Space</b> jump ×2</span>
       <span><b>Shift</b> dash</span>
       <span><b>R</b> reload</span>
-      <span><b>1 / 2</b> switch blaster</span>
+      <span><b>1 / 2</b> swap weapon</span>
+      <span><b>F</b> melee</span>
+      <span><b>G</b> grenade</span>
       <span><b>Tab</b> scores</span>
     </div>
   </section>
@@ -1940,12 +2068,16 @@ const STEP_HEIGHT = 0.56;
 const DASH_TIME = 0.16;
 const DASH_SPEED = 18;
 const DASH_COOLDOWN = 1.15;
+const AIRBLAST_COOLDOWN = 2.2;
+const GRENADE_COOLDOWN = 0.45;
+const GRENADE_FUSE = 1.6;
+const MAX_GRENADES = 2;
 
 const BLUE_SPAWNS = [{ x: 0, z: 15.2 }, { x: -3.6, z: 15.2 }, { x: 3.6, z: 15.2 }];
 const RED_SPAWNS = [{ x: 0, z: -15.2 }, { x: 3.6, z: -15.2 }, { x: -3.6, z: -15.2 }];
 const HEALTH_SPOTS = [{ x: 15.3, z: 0 }, { x: -15.3, z: 0 }];
 const HEALTH_RESPAWN = 18;
-const HEALTH_HEAL = 40;
+const HEALTH_HEAL = 50;
 
 const ARENA_BLOCKS = [];
 function addBlock(x, z, w, d, y0, h, colorKey) {
@@ -2194,47 +2326,114 @@ buildNavGrid();
 //  Weapons + difficulty
 // ─────────────────────────────────────────────────────────────
 const WEAPONS = {
-  blaster: {
-    name: "Blaster", emoji: "🔫", kind: "hitscan",
-    dmg: 13, headMul: 1.5, interval: 0.11, mag: 24, reload: 1.2,
+  ar: {
+    name: "Assault Rifle", emoji: "🔫", cssColor: "var(--c3)", kind: "hitscan",
+    dmg: 13, headMul: 1.5, interval: 0.11, mag: 30, reload: 1.2,
     spread: 0.02, adsSpread: 0.006, pellets: 1, range: 90,
     falloffStart: 999, falloffEnd: 999, falloffMin: 1,
     adsFov: 0.76, recoilKick: 0.016, tracerWidth: 0.035, tracerColor: PAL.c2,
     botRange: 30, botIdealMin: 6, botIdealMax: 15, botSpreadMul: 1,
   },
-  scatter: {
-    name: "Scatter", emoji: "💥", kind: "hitscan",
-    dmg: 11, headMul: 1.4, interval: 0.58, mag: 5, reload: 1.35,
+  shotgun: {
+    name: "Shotgun", emoji: "💥", cssColor: "var(--c1)", kind: "hitscan",
+    dmg: 8.5, headMul: 1.4, interval: 0.62, mag: 5, reload: 1.35,
     spread: 0.085, adsSpread: 0.065, pellets: 7, range: 26,
     falloffStart: 6, falloffEnd: 19, falloffMin: 0.35,
     adsFov: 0.84, recoilKick: 0.05, tracerWidth: 0.028, tracerColor: PAL.c2,
     botRange: 10, botIdealMin: 2.5, botIdealMax: 5.5, botSpreadMul: 1.25,
   },
-  sharpshooter: {
-    name: "Sharpshooter", emoji: "🎯", kind: "hitscan",
-    dmg: 72, headMul: 1.55, interval: 1.0, mag: 4, reload: 1.6,
+  burst: {
+    name: "Burst Rifle", emoji: "⚡", cssColor: "var(--c5)", kind: "hitscan",
+    dmg: 18, headMul: 1.5, interval: 0.46, mag: 30, reload: 1.35,
+    spread: 0.015, adsSpread: 0.007, pellets: 3, range: 80,
+    falloffStart: 999, falloffEnd: 999, falloffMin: 1,
+    adsFov: 0.78, recoilKick: 0.03, tracerWidth: 0.032, tracerColor: PAL.c5,
+    botRange: 32, botIdealMin: 7, botIdealMax: 18, botSpreadMul: 1,
+  },
+  sniper: {
+    name: "Sniper", emoji: "🔭", cssColor: "var(--c2)", kind: "hitscan",
+    dmg: 72, headMul: 2.1, interval: 1.0, mag: 4, reload: 1.6,
     spread: 0.055, adsSpread: 0.0012, pellets: 1, range: 120,
     falloffStart: 999, falloffEnd: 999, falloffMin: 1,
     adsFov: 0.34, recoilKick: 0.055, tracerWidth: 0.055, tracerColor: PAL.c2, scope: true,
     botRange: 55, botIdealMin: 13, botIdealMax: 26, botSpreadMul: 0.9,
   },
-  boomtube: {
-    name: "Boom Tube", emoji: "🚀", kind: "rocket",
-    dmg: 80, splashMax: 75, splashRadius: 4.4, rocketSpeed: 28, interval: 1.0, mag: 3, reload: 1.55,
+  rpg: {
+    name: "RPG", emoji: "🚀", cssColor: "var(--c4)", kind: "rocket",
+    dmg: 80, interval: 1.0, mag: 3, reload: 1.6,
     spread: 0.004, adsSpread: 0.001, pellets: 1, range: 100,
     adsFov: 0.86, recoilKick: 0.05, tracerWidth: 0.05, tracerColor: PAL.c2,
     botRange: 30, botIdealMin: 4, botIdealMax: 13, botSpreadMul: 0.8,
   },
-  pistol: {
-    name: "Pop Pistol", emoji: "✨", kind: "hitscan",
-    dmg: 17, headMul: 1.5, interval: 0.16, mag: 10, reload: 0.85,
-    spread: 0.017, adsSpread: 0.008, pellets: 1, range: 60,
+  flame: {
+    name: "Flamethrower", emoji: "🔥", cssColor: "var(--c1)", kind: "flame", airblast: true,
+    dmg: 18, headMul: 1, interval: 0.14, mag: 34, reload: 1.6,
+    spread: 0.06, adsSpread: 0.05, pellets: 1, range: 8.6,
+    falloffStart: 3.5, falloffEnd: 8.6, falloffMin: 0.45,
+    adsFov: 1, recoilKick: 0.004, tracerWidth: 0.03, tracerColor: PAL.c1,
+    botRange: 8, botIdealMin: 2, botIdealMax: 5.5, botSpreadMul: 1.4,
+  },
+  minigun: {
+    name: "Minigun", emoji: "🌪️", cssColor: "var(--c6)", kind: "hitscan",
+    dmg: 8, headMul: 1.2, interval: 0.055, mag: 90, reload: 2.6,
+    spread: 0.045, adsSpread: 0.028, pellets: 1, range: 70,
+    falloffStart: 999, falloffEnd: 999, falloffMin: 1,
+    adsFov: 0.88, recoilKick: 0.012, tracerWidth: 0.028, tracerColor: PAL.c2,
+    botRange: 26, botIdealMin: 5, botIdealMax: 13, botSpreadMul: 1.4, spinUp: true,
+  },
+  gl: {
+    name: "Grenade Launcher", emoji: "🧨", cssColor: "var(--c4)", kind: "rocket",
+    dmg: 65, interval: 0.9, mag: 3, reload: 1.8,
+    spread: 0.004, adsSpread: 0.001, pellets: 1, range: 100,
+    adsFov: 0.86, recoilKick: 0.045, tracerWidth: 0.05, tracerColor: PAL.c2,
+    botRange: 26, botIdealMin: 5, botIdealMax: 14, botSpreadMul: 0.8,
+  },
+  handgun: {
+    name: "Handgun", emoji: "✨", cssColor: "var(--c6)", kind: "hitscan",
+    dmg: 16, headMul: 1.5, interval: 0.15, mag: 12, reload: 0.9,
+    spread: 0.016, adsSpread: 0.007, pellets: 1, range: 60,
     falloffStart: 999, falloffEnd: 999, falloffMin: 1,
     adsFov: 0.86, recoilKick: 0.022, tracerWidth: 0.03, tracerColor: PAL.c3,
     botRange: 18, botIdealMin: 4, botIdealMax: 10, botSpreadMul: 1,
   },
+  uzi: {
+    name: "Uzi", emoji: "💨", cssColor: "var(--c2)", kind: "hitscan",
+    dmg: 8, headMul: 1.3, interval: 0.072, mag: 28, reload: 1.1,
+    spread: 0.04, adsSpread: 0.022, pellets: 1, range: 45,
+    falloffStart: 14, falloffEnd: 30, falloffMin: 0.6,
+    adsFov: 0.86, recoilKick: 0.012, tracerWidth: 0.026, tracerColor: PAL.c2,
+    botRange: 20, botIdealMin: 4, botIdealMax: 11, botSpreadMul: 1.2,
+  },
+  revolver: {
+    name: "Revolver", emoji: "🤠", cssColor: "var(--c2)", kind: "hitscan",
+    dmg: 33, headMul: 1.6, interval: 0.55, mag: 6, reload: 1.3,
+    spread: 0.008, adsSpread: 0.002, pellets: 1, range: 75,
+    falloffStart: 999, falloffEnd: 999, falloffMin: 1,
+    adsFov: 0.8, recoilKick: 0.05, tracerWidth: 0.045, tracerColor: PAL.c2,
+    botRange: 26, botIdealMin: 5, botIdealMax: 14, botSpreadMul: 0.9,
+  },
+  shorty: {
+    name: "Shorty", emoji: "💥", cssColor: "var(--c1)", kind: "hitscan",
+    dmg: 26, headMul: 1.3, interval: 0.62, mag: 2, reload: 1.1,
+    spread: 0.06, adsSpread: 0.045, pellets: 3, range: 16,
+    falloffStart: 4, falloffEnd: 12, falloffMin: 0.35,
+    adsFov: 0.88, recoilKick: 0.05, tracerWidth: 0.028, tracerColor: PAL.c2,
+    botRange: 9, botIdealMin: 2, botIdealMax: 5, botSpreadMul: 1.2,
+  },
+  fists: { name: "Fists", emoji: "👊", cssColor: "var(--c2)", kind: "melee", dmg: 30, interval: 0.38, range: 2.2 },
+  knife: { name: "Knife", emoji: "🔪", cssColor: "var(--c3)", kind: "melee", dmg: 40, interval: 0.45, range: 2.4, backstab: 200 },
+  katana: { name: "Katana", emoji: "🗡️", cssColor: "var(--c5)", kind: "melee", dmg: 45, interval: 0.55, range: 3.0, cone: 0.32 },
+  grenade: { name: "Grenade", emoji: "💣", cssColor: "var(--c4)", kind: "utility", dmg: 85, range: 4.4 },
 };
-const PRIMARY_KEYS = ["blaster", "scatter", "sharpshooter", "boomtube"];
+const ROCKET_KINDS = {
+  rpg: { speed: 28, gravity: 1.8, direct: 80, splashMax: 75, radius: 4.4, life: 4.5, weaponKey: "rpg" },
+  gl: { speed: 22, gravity: 11, direct: 75, splashMax: 75, radius: 4.4, life: 4.0, weaponKey: "gl" },
+  grenade: { speed: 16, gravity: 14, direct: 0, splashMax: 85, radius: 4.4, life: 1.6, weaponKey: "grenade" },
+};
+const PRIMARY_KEYS = ["ar", "shotgun", "burst", "rpg", "sniper", "flame", "minigun", "gl"];
+const SECONDARY_KEYS = ["handgun", "uzi", "revolver", "shorty"];
+const MELEE_KEYS = ["fists", "knife", "katana"];
+const BOT_PRIMARIES = ["ar", "shotgun", "burst", "sniper", "rpg"];
 const DIFFICULTY = {
   easy: { reaction: 0.62, spread: 0.07, turn: 4.4, speedMul: 0.82, fireRateMul: 0.8, damageMul: 0.62, jumpChance: 0.25, strafeSpeed: 0.75, lead: 0 },
   normal: { reaction: 0.36, spread: 0.038, turn: 6.6, speedMul: 0.95, fireRateMul: 0.94, damageMul: 0.85, jumpChance: 0.45, strafeSpeed: 0.9, lead: 0.5 },
@@ -2263,6 +2462,8 @@ const pauseKeys = $("pauseKeys");
 const modePick = $("modePick");
 const skillPick = $("skillPick");
 const loadoutPick = $("loadoutPick");
+const secondaryPick = $("secondaryPick");
+const meleePick = $("meleePick");
 const pauseBtn = $("pauseBtn");
 const resumeBtn = $("resumeBtn");
 const pauseRestartBtn = $("pauseRestartBtn");
@@ -2305,6 +2506,13 @@ const dashChip = $("dashChip");
 const dashFill = $("dashFill");
 const jumpPip1 = $("jumpPip1");
 const jumpPip2 = $("jumpPip2");
+const meleeChip = $("meleeChip");
+const grenadeChip = $("grenadeChip");
+const airblastChip = $("airblastChip");
+const airblastFill = $("airblastFill");
+const hudMeleeEmoji = $("hudMeleeEmoji");
+const hudMeleeKey = $("hudMeleeKey");
+const hudGrenades = $("hudGrenades");
 const deathNote = $("deathNote");
 const deathNoteMain = $("deathNoteMain");
 const deathNoteSub = $("deathNoteSub");
@@ -2315,7 +2523,7 @@ const scoreboard = $("scoreboard");
 // ─────────────────────────────────────────────────────────────
 const RECORD_KEY = "rivals-arena.record";
 const SOUND_KEY = "rivals-arena.sound";
-const settings = { mode: 1, skill: "normal", weapon: "blaster" };
+const settings = { mode: 1, skill: "normal", primary: "ar", secondary: "handgun", melee: "fists" };
 let state = "menu"; // menu | countdown | playing | roundover | paused | matchend
 let pausedFrom = null;
 let match = null;
@@ -2345,7 +2553,7 @@ let lastCam = null;
 let currentVP = new Float32Array(16);
 let currentCam = null;
 
-const vm = { recoil: 0, flash: 0, switchAnim: 0, adsT: 0, bobT: 0, flashSeed: 0 };
+const vm = { recoil: 0, flash: 0, switchAnim: 0, adsT: 0, bobT: 0, flashSeed: 0, meleeAnim: 0, spinAngle: 0, flameSoundT: -10 };
 
 function loadRecord() {
   try {
@@ -2446,23 +2654,62 @@ function toggleSound() { setSound(!soundOn); }
 
 function sfxShoot(key, dist) {
   const att = dist == null ? 1 : clamp(1 - dist / 46, 0.05, 1);
-  if (key === "blaster") {
-    tone({ freq: 560, endFreq: 190, dur: 0.07, type: "square", vol: 0.04 * att });
-    noise({ dur: 0.045, vol: 0.03 * att, freq: 2200, filter: "highpass" });
-  } else if (key === "scatter") {
+  if (key === "ar" || key === "uzi") {
+    tone({ freq: key === "uzi" ? 640 : 560, endFreq: key === "uzi" ? 240 : 190, dur: key === "uzi" ? 0.05 : 0.07, type: "square", vol: (key === "uzi" ? 0.028 : 0.04) * att });
+    noise({ dur: 0.04, vol: 0.028 * att, freq: 2300, filter: "highpass" });
+  } else if (key === "shotgun") {
     noise({ dur: 0.18, vol: 0.13 * att, freq: 1100, endFreq: 280 });
     tone({ freq: 140, endFreq: 48, dur: 0.16, type: "sine", vol: 0.09 * att });
-  } else if (key === "sharpshooter") {
+  } else if (key === "shorty") {
+    noise({ dur: 0.12, vol: 0.1 * att, freq: 1300, endFreq: 350 });
+    tone({ freq: 170, endFreq: 60, dur: 0.12, type: "sine", vol: 0.07 * att });
+  } else if (key === "sniper") {
     noise({ dur: 0.12, vol: 0.12 * att, freq: 2800, endFreq: 700, filter: "bandpass", q: 0.7 });
     tone({ freq: 1300, endFreq: 170, dur: 0.14, type: "square", vol: 0.045 * att });
     tone({ freq: 105, endFreq: 45, dur: 0.2, type: "sine", vol: 0.07 * att });
-  } else if (key === "boomtube") {
+  } else if (key === "revolver") {
+    noise({ dur: 0.14, vol: 0.11 * att, freq: 1700, endFreq: 500, filter: "bandpass", q: 0.8 });
+    tone({ freq: 520, endFreq: 110, dur: 0.12, type: "square", vol: 0.05 * att });
+    tone({ freq: 110, endFreq: 50, dur: 0.16, type: "sine", vol: 0.06 * att });
+  } else if (key === "burst") {
+    tone({ freq: 700, endFreq: 260, dur: 0.055, type: "square", vol: 0.038 * att });
+    noise({ dur: 0.035, vol: 0.03 * att, freq: 2600, filter: "highpass" });
+    tone({ freq: 680, endFreq: 250, dur: 0.05, type: "square", vol: 0.03 * att, delay: 0.045 });
+    tone({ freq: 660, endFreq: 240, dur: 0.05, type: "square", vol: 0.026 * att, delay: 0.09 });
+  } else if (key === "rpg") {
     noise({ dur: 0.24, vol: 0.085 * att, freq: 380, endFreq: 1500, filter: "bandpass", q: 1.1 });
     tone({ freq: 190, endFreq: 65, dur: 0.24, type: "sawtooth", vol: 0.055 * att });
+  } else if (key === "gl") {
+    noise({ dur: 0.18, vol: 0.08 * att, freq: 300, endFreq: 900, filter: "bandpass", q: 1.2 });
+    tone({ freq: 160, endFreq: 70, dur: 0.16, type: "sine", vol: 0.07 * att });
+  } else if (key === "flame") {
+    noise({ dur: 0.16, vol: 0.045, freq: 520, endFreq: 760, filter: "bandpass", q: 0.6 });
+    noise({ dur: 0.08, vol: 0.02, freq: 2400, filter: "highpass" });
+  } else if (key === "minigun") {
+    tone({ freq: 440, endFreq: 180, dur: 0.045, type: "square", vol: 0.026 * att });
+    noise({ dur: 0.03, vol: 0.022 * att, freq: 2000, filter: "highpass" });
   } else {
     tone({ freq: 360, endFreq: 150, dur: 0.06, type: "square", vol: 0.035 * att });
     noise({ dur: 0.03, vol: 0.025 * att, freq: 2400, filter: "highpass" });
   }
+}
+function sfxAirblast() {
+  noise({ dur: 0.24, vol: 0.09, freq: 420, endFreq: 1900, filter: "bandpass", q: 0.7 });
+  tone({ freq: 240, endFreq: 520, dur: 0.16, type: "sine", vol: 0.04 });
+}
+function sfxMeleeSwing() {
+  noise({ dur: 0.12, vol: 0.05, freq: 600, endFreq: 2000, filter: "bandpass", q: 1.0 });
+}
+function sfxMeleeHit() {
+  tone({ freq: 170, endFreq: 70, dur: 0.1, type: "triangle", vol: 0.08 });
+  noise({ dur: 0.08, vol: 0.06, freq: 900, endFreq: 300 });
+}
+function sfxGrenadeThrow() {
+  noise({ dur: 0.14, vol: 0.04, freq: 500, endFreq: 1400, filter: "bandpass", q: 0.9 });
+  tone({ freq: 300, endFreq: 480, dur: 0.1, type: "sine", vol: 0.03 });
+}
+function sfxBounce() {
+  tone({ freq: 240, endFreq: 150, dur: 0.05, type: "triangle", vol: 0.03 });
 }
 function sfxReloadStart() { tone({ freq: 240, endFreq: 190, dur: 0.05, type: "square", vol: 0.028 }); }
 function sfxReloadDone() {
@@ -2691,11 +2938,11 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 function activeWeaponKey(p) {
-  if (!p) return "blaster";
-  if (p.isPlayer) return p.slot === 0 ? p.primary : "pistol";
-  return p.weapon || "blaster";
+  if (!p) return "ar";
+  if (p.isPlayer) return p.slot === 0 ? p.primary : p.secondary;
+  return p.weapon || "ar";
 }
-function botWeaponKey(p) { return p.isPlayer ? activeWeaponKey(p) : (p.weapon || "blaster"); }
+function botWeaponKey(p) { return p.isPlayer ? activeWeaponKey(p) : (p.weapon || "ar"); }
 function playerAmmoState() {
   const key = activeWeaponKey(player);
   return player.ammo[key];
@@ -2725,7 +2972,7 @@ function showHitmark(isHead, isKill) {
 }
 
 function addKillFeed(attacker, target, weaponKey, isHead) {
-  const w = WEAPONS[weaponKey] || WEAPONS.blaster;
+  const w = WEAPONS[weaponKey] || WEAPONS.ar;
   const aName = attacker && attacker !== target ? attacker.name : "Arena";
   const aTeam = attacker ? attacker.team : (target.team === "blue" ? "red" : "blue");
   const item = document.createElement("div");
@@ -2835,8 +3082,8 @@ function updateHudLive(dt) {
     hudWeaponEmoji.dataset.key = key;
     hudWeaponEmoji.textContent = w.emoji;
     hudWeaponName.textContent = w.name;
-    hudWeaponEmoji.style.background = key === "pistol" ? "var(--c6)" : key === "scatter" ? "var(--c1)" : key === "sharpshooter" ? "var(--c5)" : key === "boomtube" ? "var(--c4)" : "var(--c3)";
-    const altKey = player.slot === 0 ? "pistol" : player.primary;
+    hudWeaponEmoji.style.background = w.cssColor || "var(--c2)";
+    const altKey = player.slot === 0 ? player.secondary : player.primary;
     hudAltName.textContent = (player.slot === 0 ? "2" : "1") + " · " + WEAPONS[altKey].name;
   }
   hudAmmo.textContent = a.reloading ? "↻" : String(a.mag);
@@ -2856,6 +3103,21 @@ function updateHudLive(dt) {
     jumpPip1.classList.remove("is-on");
     jumpPip2.classList.remove("is-on");
   }
+  const mw = WEAPONS[player.melee];
+  if (hudMeleeEmoji.dataset.key !== player.melee) {
+    hudMeleeEmoji.dataset.key = player.melee;
+    hudMeleeEmoji.textContent = mw.emoji;
+  }
+  meleeChip.classList.toggle("is-dim", !player.alive || player.meleeCooldown > 0);
+  hudGrenades.textContent = String(player.grenades);
+  grenadeChip.classList.toggle("is-dim", !player.alive || player.grenades <= 0);
+  const showAir = !!w.airblast && player.alive;
+  airblastChip.hidden = !showAir;
+  if (showAir) {
+    const readyAir = player.airblastCooldown <= 0;
+    airblastFill.style.width = (readyAir ? 1 : clamp(1 - player.airblastCooldown / AIRBLAST_COOLDOWN, 0, 1)) * 100 + "%";
+    airblastFill.style.background = readyAir ? "var(--c2)" : "var(--c5)";
+  }
 
   // crosshair gap + scope
   const spread = w.spread + (w.adsSpread - w.spread) * vm.adsT;
@@ -2871,8 +3133,12 @@ function updateHudLive(dt) {
   if (touchMode) {
     const dashBtn = touch.querySelector('[data-touch="dash"]');
     const jumpBtn = touch.querySelector('[data-touch="jump"]');
+    const meleeBtn = touch.querySelector('[data-touch="melee"]');
+    const grenadeBtn = touch.querySelector('[data-touch="grenade"]');
     if (dashBtn) dashBtn.classList.toggle("is-dim", player.dashCooldown > 0 || !player.alive);
     if (jumpBtn) jumpBtn.classList.toggle("is-dim", !player.alive || (player.jumpsUsed >= 2 && !player.onGround));
+    if (meleeBtn) meleeBtn.classList.toggle("is-dim", !player.alive || player.meleeCooldown > 0);
+    if (grenadeBtn) grenadeBtn.classList.toggle("is-dim", !player.alive || player.grenades <= 0);
   }
 
   // roster rows
@@ -3082,7 +3348,7 @@ function separateBodies() {
 function makeBody() {
   return {
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
-    yaw: 0, pitch: 0, hp: 100, maxHp: 100, alive: true,
+    yaw: 0, pitch: 0, hp: 150, maxHp: 150, alive: true,
     onGround: true, jumpsUsed: 0, coyote: 0,
     radius: BODY_RADIUS, height: BODY_HEIGHT,
     dashTime: 0, dashCooldown: 0, dashDirX: 0, dashDirZ: 0, dashSpeed: DASH_SPEED,
@@ -3096,11 +3362,18 @@ function makePlayer() {
   p.name = "You";
   p.team = "blue";
   p.isPlayer = true;
-  p.primary = settings.weapon;
+  p.primary = settings.primary;
+  p.secondary = settings.secondary;
+  p.melee = settings.melee;
   p.slot = 0;
   p.ammo = {};
   p.fireTimer = 0;
   p.switchAnim = 0;
+  p.grenades = MAX_GRENADES;
+  p.grenadeCooldown = 0;
+  p.meleeCooldown = 0;
+  p.airblastCooldown = 0;
+  p.spin = 0;
   return p;
 }
 function makeBotAI() {
@@ -3121,8 +3394,8 @@ function makeBot(name, team) {
   b.team = team;
   b.isPlayer = false;
   b.bot = true;
-  b.weapon = "blaster";
-  b.mag = WEAPONS.blaster.mag;
+  b.weapon = "ar";
+  b.mag = WEAPONS.ar.mag;
   b.reloadTimer = 0;
   b.fireTimer = 0;
   b.ai = makeBotAI();
@@ -3130,12 +3403,17 @@ function makeBot(name, team) {
 }
 function resetAmmoForRound(p) {
   p.ammo = {};
-  for (const k of [p.primary, "pistol"]) {
+  for (const k of [p.primary, p.secondary]) {
     p.ammo[k] = { mag: WEAPONS[k].mag, reloading: false, reloadT: 0 };
   }
   p.slot = 0;
   p.fireTimer = 0;
   p.switchAnim = 0;
+  p.spin = 0;
+  p.meleeCooldown = 0;
+  p.grenadeCooldown = 0;
+  p.airblastCooldown = 0;
+  p.grenades = MAX_GRENADES;
 }
 function eyePos(p) {
   return { x: p.pos.x, y: p.pos.y + (p.isPlayer ? EYE_H : 1.5), z: p.pos.z };
@@ -3241,6 +3519,7 @@ function switchSlot(slot) {
   if (oldA && oldA.reloading) { oldA.reloading = false; oldA.reloadT = 0; }
   player.slot = slot;
   player.switchAnim = 0.24;
+  player.spin = 0;
   vm.switchAnim = 1;
   vm.adsT = 0;
   sfxSwitch();
@@ -3252,13 +3531,16 @@ function firePlayerWeapon(key) {
   p.fireTimer = w.interval;
   p.recoilAnim = 1;
   vm.recoil = 1;
-  vm.flash = 0.06;
+  vm.flash = w.kind === "flame" ? 0.08 : 0.06;
   vm.flashSeed = Math.random() * TAU;
   p.muzzleFlash = 0.07;
-  fovKick = Math.min(1, fovKick + 0.24);
+  fovKick = Math.min(1, fovKick + (key === "minigun" ? 0.08 : 0.24));
   viewRecoil = Math.min(0.08, viewRecoil + w.recoilKick);
   match.stats.shots++;
-  sfxShoot(key, 0);
+  if (key !== "flame" || simTime - vm.flameSoundT > 0.24) {
+    sfxShoot(key, 0);
+    if (key === "flame") vm.flameSoundT = simTime;
+  }
   const basis = camBasis(p.yaw, p.pitch);
   const ex = p.pos.x, ey = p.pos.y + EYE_H, ez = p.pos.z;
   const mainSpread = lerp(w.spread, w.adsSpread, vm.adsT);
@@ -3268,8 +3550,12 @@ function firePlayerWeapon(key) {
       ex + basis.f.x * 0.55 + basis.r.x * 0.22 - basis.u.x * 0.12,
       ey + basis.f.y * 0.55 + basis.r.y * 0.22 - basis.u.y * 0.12,
       ez + basis.f.z * 0.55 + basis.r.z * 0.22 - basis.u.z * 0.12,
-      dir, p
+      dir, p, key
     );
+    return;
+  }
+  if (w.kind === "flame") {
+    fireFlameTick(p, w, key, basis, ex, ey, ez);
     return;
   }
   const acc = new Map();
@@ -3302,6 +3588,137 @@ function firePlayerWeapon(key) {
   if (anyHit) match.stats.hits++;
 }
 
+function fireFlameTick(p, w, key, basis, ex, ey, ez) {
+  const mainSpread = w.spread;
+  const dir = touchMode ? touchAssistDir(p, ex, ey, ez, mainSpread * 0.5, w) : aimDir(p.yaw, p.pitch, mainSpread * 0.5);
+  const res = raycastShoot(ex, ey, ez, dir.x, dir.y, dir.z, w.range, p);
+  const muzzle = playerMuzzleWorld(basis);
+  let fx = res.hit.x - muzzle.x, fy = res.hit.y - muzzle.y, fz = res.hit.z - muzzle.z;
+  const len = Math.hypot(fx, fy, fz) || 1;
+  fx /= len; fy /= len; fz /= len;
+  for (let i = 0; i < 5; i++) {
+    if (particles.length > 300) particles.shift();
+    const sp = rnd(5.5, 10.5);
+    const px = muzzle.x + fx * rnd(0.1, 0.45) + rnd(-0.1, 0.1);
+    const py = muzzle.y + fy * rnd(0.1, 0.45) + rnd(-0.1, 0.1);
+    const pz = muzzle.z + fz * rnd(0.1, 0.45) + rnd(-0.1, 0.1);
+    const life = rnd(0.24, 0.38);
+    particles.push({
+      x: px, y: py, z: pz,
+      vx: fx * sp + rnd(-1.6, 1.6), vy: fy * sp + rnd(-0.8, 1.7), vz: fz * sp + rnd(-1.6, 1.6),
+      size: rnd(0.13, 0.28), color: pick([PAL.c1, PAL.c1, PAL.c2, PAL.c2, PAL.c6]), life, maxLife: life,
+      gravity: -2.2, spin: rnd(0, TAU),
+    });
+  }
+  if (res.target) {
+    let dmg = w.dmg;
+    if (res.t > w.falloffStart) {
+      const f = clamp((res.t - w.falloffStart) / (w.falloffEnd - w.falloffStart), 0, 1);
+      dmg *= lerp(1, w.falloffMin, f);
+    }
+    if (applyDamage(res.target, dmg, p, false, res.hit, key)) match.stats.hits++;
+  }
+}
+
+function doAirblast() {
+  if (!player || !player.alive || player.airblastCooldown > 0) return;
+  player.airblastCooldown = AIRBLAST_COOLDOWN;
+  const b = camBasis(player.yaw, player.pitch);
+  const ex = player.pos.x, ey = player.pos.y + EYE_H, ez = player.pos.z;
+  sfxAirblast();
+  vm.recoil = Math.min(1, vm.recoil + 0.55);
+  viewRecoil = Math.min(0.08, viewRecoil + 0.03);
+  for (let i = 0; i < 16; i++) {
+    if (particles.length > 300) particles.shift();
+    const lat = rnd(-0.45, 0.45);
+    let dx = b.f.x + b.r.x * lat, dy = b.f.y + rnd(-0.15, 0.3), dz = b.f.z + b.r.z * lat;
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    const sp = rnd(9, 17);
+    const life = rnd(0.24, 0.42);
+    particles.push({
+      x: ex + dx / dl * 0.7, y: ey - 0.15 + dy / dl * 0.7, z: ez + dz / dl * 0.7,
+      vx: dx / dl * sp, vy: dy / dl * sp + 1.2, vz: dz / dl * sp,
+      size: rnd(0.1, 0.22), color: pick([PAL.c3, PAL.surface, PAL.c3, PAL.c5]), life, maxLife: life,
+      gravity: 1.4, spin: rnd(0, TAU),
+    });
+  }
+  for (const q of players) {
+    if (!q.alive || q.team === player.team) continue;
+    const dx = q.pos.x - ex, dz = q.pos.z - ez;
+    const dh = Math.hypot(dx, dz);
+    if (dh > 7.5 || dh < 0.01) continue;
+    const dot = (dx * b.f.x + dz * b.f.z) / dh;
+    if (dot < 0.5) continue;
+    if (!hasLOS(ex, ey, ez, q.pos.x, q.pos.y + 1.1, q.pos.z)) continue;
+    const nx = dx / dh, nz = dz / dh;
+    q.vel.x += nx * 11; q.vel.z += nz * 11;
+    q.vel.y += 6.2; q.onGround = false;
+    q.hitFlash = 0.15;
+  }
+}
+
+function doMelee() {
+  if (state !== "playing" || !player || !player.alive) return;
+  if (player.meleeCooldown > 0) return;
+  const m = WEAPONS[player.melee];
+  player.meleeCooldown = m.interval;
+  vm.meleeAnim = 1;
+  match.stats.shots++;
+  sfxMeleeSwing();
+  const b = camBasis(player.yaw, player.pitch);
+  const ey = player.pos.y + EYE_H;
+  const coneMin = m.cone != null ? m.cone : 0.5;
+  const fl = Math.hypot(b.f.x, b.f.z) || 1;
+  let best = null, bestD = Infinity;
+  for (const q of players) {
+    if (!q.alive || q.team === player.team) continue;
+    const dx = q.pos.x - player.pos.x, dz = q.pos.z - player.pos.z;
+    const dh = Math.hypot(dx, dz);
+    if (dh > m.range + 0.4) continue;
+    if (Math.abs((q.pos.y + 1.0) - ey) > 2.0) continue;
+    const hx = dh > 0.001 ? dx / dh : 0, hz = dh > 0.001 ? dz / dh : -1;
+    const dot = (hx * b.f.x + hz * b.f.z) / fl;
+    if (dh > 0.6 && dot < coneMin) continue;
+    if (dh < bestD) { bestD = dh; best = q; }
+  }
+  if (best) {
+    const dx = best.pos.x - player.pos.x, dz = best.pos.z - player.pos.z;
+    const dh = Math.hypot(dx, dz) || 1;
+    const nx = dx / dh, nz = dz / dh;
+    let dmg = m.dmg, backstab = false;
+    if (m.backstab) {
+      const tfx = -Math.sin(best.yaw), tfz = -Math.cos(best.yaw);
+      if ((-nx) * tfx + (-nz) * tfz < -0.35) { dmg = m.backstab; backstab = true; }
+    }
+    const hitPoint = { x: best.pos.x - nx * 0.32, y: best.pos.y + 1.05, z: best.pos.z - nz * 0.32 };
+    if (applyDamage(best, dmg, player, false, hitPoint, player.melee)) {
+      match.stats.hits++;
+      sfxMeleeHit();
+      addShake(0.12);
+      best.vel.x += nx * (backstab ? 1 : 4.2);
+      best.vel.z += nz * (backstab ? 1 : 4.2);
+    }
+  }
+}
+
+function throwGrenade() {
+  if (state !== "playing" || !player || !player.alive) return;
+  if (player.grenades <= 0 || player.grenadeCooldown > 0) return;
+  player.grenades--;
+  player.grenadeCooldown = GRENADE_COOLDOWN;
+  match.stats.shots++;
+  const b = camBasis(player.yaw, player.pitch);
+  const ex = player.pos.x, ey = player.pos.y + EYE_H, ez = player.pos.z;
+  let dx = b.f.x + b.r.x * 0.04, dy = b.f.y + 0.09, dz = b.f.z + b.r.z * 0.04;
+  const dl = Math.hypot(dx, dy, dz) || 1;
+  dx /= dl; dy /= dl; dz /= dl;
+  spawnRocket(ex + dx * 0.55 + b.r.x * 0.16, ey + dy * 0.55 - 0.1, ez + dz * 0.55 + b.r.z * 0.16, { x: dx, y: dy, z: dz }, player, "grenade");
+  const r = rockets[rockets.length - 1];
+  if (r) { r.vx += player.vel.x * 0.35; r.vz += player.vel.z * 0.35; }
+  vm.flash = 0;
+  sfxGrenadeThrow();
+}
+
 function botShoot(bot) {
   const w = WEAPONS[bot.weapon], diff = DIFFICULTY[settings.skill];
   bot.mag--;
@@ -3311,14 +3728,14 @@ function botShoot(bot) {
   const eye = eyePos(bot), basis = camBasis(bot.yaw, bot.pitch);
   const distToPlayer = player ? Math.hypot(eye.x - player.pos.x, eye.z - player.pos.z) : 10;
   sfxShoot(bot.weapon, distToPlayer);
-  const spread = w.spread * w.botSpreadMul * 0.45 + diff.spread * (bot.weapon === "sharpshooter" ? 0.7 : 1);
+  const spread = w.spread * w.botSpreadMul * 0.45 + diff.spread * (bot.weapon === "sniper" ? 0.7 : 1);
   if (w.kind === "rocket") {
     const dir = aimDir(bot.yaw, bot.pitch, spread);
     spawnRocket(
       eye.x + basis.f.x * 0.7 + basis.r.x * 0.22 - basis.u.x * 0.14,
       eye.y + basis.f.y * 0.7 + basis.r.y * 0.22 - basis.u.y * 0.14,
       eye.z + basis.f.z * 0.7 + basis.r.z * 0.22 - basis.u.z * 0.14,
-      dir, bot
+      dir, bot, bot.weapon
     );
     return;
   }
@@ -3355,60 +3772,129 @@ function botShoot(bot) {
   }
 }
 
-function spawnRocket(x, y, z, dir, owner) {
-  const speed = WEAPONS.boomtube.rocketSpeed;
-  rockets.push({ x, y, z, vx: dir.x * speed, vy: dir.y * speed, vz: dir.z * speed, owner, age: 0, trailT: 0 });
+function spawnRocket(x, y, z, dir, owner, kind) {
+  const k = ROCKET_KINDS[kind] ? kind : "rpg";
+  const def = ROCKET_KINDS[k];
+  rockets.push({
+    kind: k, x, y, z,
+    vx: dir.x * def.speed, vy: dir.y * def.speed, vz: dir.z * def.speed,
+    owner, age: 0, trailT: 0,
+    fuse: k === "grenade" ? GRENADE_FUSE : 0,
+    spin: rnd(0, TAU),
+  });
+}
+function updateGrenadeProjectile(r, def, dt, index) {
+  r.fuse -= dt;
+  r.spin += dt * 9;
+  const rad = 0.15;
+  if (r.fuse <= 0) {
+    rockets.splice(index, 1);
+    explodeAt(r.x, r.y, r.z, r.owner, null, "grenade");
+    return;
+  }
+  // Air drag + rolling friction so a level throw lands around 8-9 metres away.
+  const drag = Math.pow(0.5, dt);
+  r.vx *= drag; r.vz *= drag;
+  if (r.y <= 0.17 && r.vy === 0) { const roll = Math.pow(0.04, dt); r.vx *= roll; r.vz *= roll; }
+  if (Math.abs(r.vx) > 0.01) {
+    const sx = Math.sign(r.vx), dist = Math.abs(r.vx * dt);
+    const hx = rayWorld(r.x, r.y, r.z, sx, 0, 0, dist + rad, true);
+    if (hx) { r.vx = -r.vx * 0.45; r.vz *= 0.85; } else r.x += r.vx * dt;
+  }
+  if (Math.abs(r.vz) > 0.01) {
+    const sz = Math.sign(r.vz), dist = Math.abs(r.vz * dt);
+    const hz = rayWorld(r.x, r.y, r.z, 0, 0, sz, dist + rad, true);
+    if (hz) { r.vz = -r.vz * 0.45; r.vx *= 0.85; } else r.z += r.vz * dt;
+  }
+  r.vy -= def.gravity * dt;
+  const dy = r.vy * dt;
+  if (dy < 0) {
+    const down = rayWorld(r.x, r.y, r.z, 0, -1, 0, -dy + rad + 0.02, true);
+    if (down) {
+      const impact = -r.vy;
+      r.y = r.y - down.t + rad;
+      r.vy = -r.vy * 0.42;
+      r.vx *= 0.72; r.vz *= 0.72;
+      if (Math.abs(r.vy) < 1.1) r.vy = 0;
+      if (impact > 2.5) sfxBounce();
+    } else r.y += dy;
+  } else {
+    const up = rayWorld(r.x, r.y, r.z, 0, 1, 0, dy + rad + 0.02, false);
+    if (up) { r.y = r.y + up.t - rad; r.vy = -r.vy * 0.35; } else r.y += dy;
+  }
+  if (r.y < -3) rockets.splice(index, 1);
 }
 function updateRockets(dt) {
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i];
+    const def = ROCKET_KINDS[r.kind] || ROCKET_KINDS.rpg;
     r.age += dt;
-    r.vy -= 1.8 * dt;
+    if (r.kind === "grenade") { updateGrenadeProjectile(r, def, dt, i); continue; }
+    r.vy -= def.gravity * dt;
     const ox = r.x, oy = r.y, oz = r.z;
     const nx = ox + r.vx * dt, ny = oy + r.vy * dt, nz = oz + r.vz * dt;
     const dx = nx - ox, dy = ny - oy, dz = nz - oz;
     const segLen = Math.hypot(dx, dy, dz) || 0.0001;
     const ux = dx / segLen, uy = dy / segLen, uz = dz / segLen;
-    let hitT = segLen, hitTarget = null;
     const wh = rayWorld(ox, oy, oz, ux, uy, uz, segLen, true);
-    if (wh) hitT = wh.t;
+    let hitT = wh ? wh.t : segLen;
+    let hitSomething = !!wh;
+    let hitTarget = null;
     for (const p of players) {
       if (!p.alive || !r.owner || p.team === r.owner.team) continue;
       const hb = headBox(p), bb = bodyBox(p);
       const th = rayAABB(ox, oy, oz, ux, uy, uz, hb.minX, hb.minY, hb.minZ, hb.maxX, hb.maxY, hb.maxZ, hitT);
-      if (th >= 0 && th < hitT) { hitT = th; hitTarget = p; }
+      if (th >= 0 && th < hitT) { hitT = th; hitTarget = p; hitSomething = true; }
       const tb = rayAABB(ox, oy, oz, ux, uy, uz, bb.minX, bb.minY, bb.minZ, bb.maxX, bb.maxY, bb.maxZ, hitT);
-      if (tb >= 0 && tb < hitT) { hitT = tb; hitTarget = p; }
+      if (tb >= 0 && tb < hitT) { hitT = tb; hitTarget = p; hitSomething = true; }
     }
     r.trailT -= dt;
     if (r.trailT <= 0) {
       r.trailT = 0.02;
-      spawnParticles(ox, oy, oz, 1, Math.random() < 0.5 ? [PAL.c2] : [PAL.c6], 0.2, 0.8, 0.1, 0.17, 0.24, 0.4, 0, 0.4);
+      const cols = r.kind === "gl" ? [PAL.c4, PAL.surface] : [PAL.c2, PAL.c6];
+      spawnParticles(ox, oy, oz, 1, [pick(cols)], 0.2, 0.8, 0.1, 0.17, 0.24, 0.4, 0, 0.4);
     }
-    if (hitT < segLen) {
+    if (hitSomething) {
       const back = Math.max(0, hitT - 0.06);
       const px = ox + ux * back, py = oy + uy * back, pz = oz + uz * back;
       rockets.splice(i, 1);
-      explode(px, py, pz, r.owner, hitTarget);
+      explodeAt(px, py, pz, r.owner, hitTarget, r.kind);
       continue;
     }
     r.x = nx; r.y = ny; r.z = nz;
-    if (r.age > 4.5 || r.y < -2) rockets.splice(i, 1);
+    if (r.age > def.life) {
+      rockets.splice(i, 1);
+      explodeAt(r.x, r.y, r.z, r.owner, null, r.kind);
+    } else if (r.y < -2) {
+      rockets.splice(i, 1);
+    }
   }
 }
 function drawRockets() {
   for (const r of rockets) {
-    const sp = Math.hypot(r.vx, r.vy, r.vz) || 1;
-    const dx = r.vx / sp, dy = r.vy / sp, dz = r.vz / sp;
-    drawBeam(r.x - dx * 0.28, r.y - dy * 0.28, r.z - dz * 0.28, r.x + dx * 0.34, r.y + dy * 0.34, r.z + dz * 0.34, 0.22, PAL.c1, { unlit: true, outline: true });
-    drawBox(r.x + dx * 0.44, r.y + dy * 0.44, r.z + dz * 0.44, 0.2, 0.2, 0.2, PAL.c2, 0, 0, 0, { unlit: true, outline: false });
+    if (r.kind === "grenade") {
+      const blink = r.fuse < 0.55 && Math.floor(r.fuse * 14) % 2 === 0;
+      drawBox(r.x, r.y, r.z, 0.27, 0.27, 0.27, blink ? PAL.c1 : PAL.c4, r.spin, 0.35, 0, { outline: true });
+      drawBox(r.x, r.y, r.z, 0.3, 0.08, 0.3, PAL.surface, r.spin, 0.35, 0, { outline: true });
+    } else if (r.kind === "gl") {
+      drawBox(r.x, r.y, r.z, 0.28, 0.28, 0.28, PAL.c4, r.age * 11, 0.4, 0, { outline: true });
+      drawBox(r.x, r.y, r.z, 0.31, 0.09, 0.31, PAL.c2, r.age * 11, 0.4, 0, { outline: true });
+    } else {
+      const sp = Math.hypot(r.vx, r.vy, r.vz) || 1;
+      const dx = r.vx / sp, dy = r.vy / sp, dz = r.vz / sp;
+      drawBeam(r.x - dx * 0.28, r.y - dy * 0.28, r.z - dz * 0.28, r.x + dx * 0.34, r.y + dy * 0.34, r.z + dz * 0.34, 0.22, PAL.c1, { unlit: true, outline: true });
+      drawBox(r.x + dx * 0.44, r.y + dy * 0.44, r.z + dz * 0.44, 0.2, 0.2, 0.2, PAL.c2, 0, 0, 0, { unlit: true, outline: false });
+    }
   }
 }
 
-function explode(x, y, z, owner, directTarget) {
-  const w = WEAPONS.boomtube;
-  const R = w.splashRadius;
-  spawnParticles(x, y, z, 26, [PAL.c1, PAL.c2, PAL.c6, PAL.surface], 4, 11, 0.14, 0.3, 0.45, 0.85, 15, 0.55);
+function explodeAt(x, y, z, owner, directTarget, kind) {
+  const def = ROCKET_KINDS[kind] || ROCKET_KINDS.rpg;
+  const R = def.radius;
+  const palette = kind === "grenade" ? [PAL.c4, PAL.c2, PAL.c6, PAL.surface]
+    : kind === "gl" ? [PAL.c4, PAL.c2, PAL.c1, PAL.surface]
+    : [PAL.c1, PAL.c2, PAL.c6, PAL.surface];
+  spawnParticles(x, y, z, 26, palette, 4, 11, 0.14, 0.3, 0.45, 0.85, 15, 0.55);
   spawnParticles(x, y, z, 8, [PAL.ink, PAL.soft], 1, 3, 0.12, 0.22, 0.6, 1.0, -1.5, 0.9);
   if (player) {
     const d = Math.hypot(player.pos.x - x, player.pos.y + 1 - y, player.pos.z - z);
@@ -3442,10 +3928,10 @@ function explode(x, y, z, owner, directTarget) {
     const block = rayWorld(x, y + 0.2, z, lx / ll, ly / ll, lz / ll, ll, false);
     if (block && block.t < ll - 0.35) continue;
     let dmg;
-    if (p === directTarget) dmg = w.dmg;
-    else dmg = w.splashMax * Math.pow(Math.max(0, 1 - d / R), 0.85);
+    if (p === directTarget && def.direct > 0) dmg = def.direct;
+    else dmg = def.splashMax * Math.pow(Math.max(0, 1 - d / R), 0.85);
     if (dmg >= 8) {
-      if (applyDamage(p, dmg, owner, false, { x: p.pos.x, y: p.pos.y + 1.0, z: p.pos.z }, "boomtube")) {
+      if (applyDamage(p, dmg, owner, false, { x: p.pos.x, y: p.pos.y + 1.0, z: p.pos.z }, def.weaponKey)) {
         if (owner && owner.isPlayer) playerHit = true;
       }
     }
@@ -3592,7 +4078,7 @@ function updateBot(bot, dt) {
       ai.targetId = target.id;
       ai.hadTarget = true;
     }
-    const lead = w.kind === "rocket" ? (dist / w.rocketSpeed) * diff.lead : 0;
+    const lead = w.kind === "rocket" ? (dist / (ROCKET_KINDS[bot.weapon] ? ROCKET_KINDS[bot.weapon].speed : 28)) * diff.lead : 0;
     const aimX = target.pos.x + target.vel.x * lead;
     const aimZ = target.pos.z + target.vel.z * lead;
     const aimY = target.pos.y + 1.12;
@@ -3756,6 +4242,9 @@ function updatePlayerWeapon(dt) {
   const p = player;
   p.fireTimer = Math.max(0, p.fireTimer - dt);
   p.switchAnim = Math.max(0, p.switchAnim - dt);
+  p.meleeCooldown = Math.max(0, p.meleeCooldown - dt);
+  p.grenadeCooldown = Math.max(0, p.grenadeCooldown - dt);
+  p.airblastCooldown = Math.max(0, p.airblastCooldown - dt);
   const key = activeWeaponKey(p), a = p.ammo[key], w = WEAPONS[key];
   if (a.reloading) {
     a.reloadT -= dt;
@@ -3765,12 +4254,26 @@ function updatePlayerWeapon(dt) {
     }
   }
   const wantFire = state === "playing" && (mouseDown || touchFire);
-  const wantAds = state === "playing" && rightDown && !touchMode;
-  const targetAds = wantAds && !a.reloading && p.switchAnim <= 0 ? 1 : 0;
-  vm.adsT += (targetAds - vm.adsT) * Math.min(1, dt * 14);
+  const wantRight = state === "playing" && rightDown && !touchMode;
+  const rightPressed = wantRight && !prevRightDown;
+  prevRightDown = wantRight;
+  if (w.spinUp) {
+    if (wantFire && !a.reloading && p.switchAnim <= 0) p.spin = Math.min(1, p.spin + dt / 0.45);
+    else p.spin = Math.max(0, p.spin - dt / 0.8);
+  } else {
+    p.spin = Math.max(0, p.spin - dt * 4);
+  }
+  if (w.airblast) {
+    if (rightPressed && !a.reloading) doAirblast();
+    vm.adsT += (0 - vm.adsT) * Math.min(1, dt * 14);
+  } else {
+    const targetAds = wantRight && !a.reloading && p.switchAnim <= 0 ? 1 : 0;
+    vm.adsT += (targetAds - vm.adsT) * Math.min(1, dt * 14);
+  }
   if (!wantFire || p.switchAnim > 0) return;
   if (p.fireTimer > 0) return;
   if (a.reloading) return;
+  if (w.spinUp && p.spin < 0.6) return;
   if (a.mag <= 0) { startReload(); sfxEmpty(); return; }
   firePlayerWeapon(key);
 }
@@ -3824,7 +4327,9 @@ function updatePlayer(dt) {
     wantJump = true;
     jumpQueued = 0;
   }
-  stepBody(p, wishX, wishZ, MOVE_SPEED, wantJump, dt);
+  let moveSpeed = MOVE_SPEED;
+  if (activeWeaponKey(p) === "minigun" && p.spin > 0.25) moveSpeed *= 0.8;
+  stepBody(p, wishX, wishZ, moveSpeed, wantJump, dt);
   if (p.justJumped === 1) {
     sfxJump(false);
     spawnParticles(p.pos.x, p.pos.y + 0.05, p.pos.z, 6, [PAL.surface, PAL.c2], 1.2, 2.8, 0.06, 0.12, 0.2, 0.35, 5, 0.25);
@@ -3874,6 +4379,7 @@ function updatePickups(dt) {
 // ─────────────────────────────────────────────────────────────
 const keys = Object.create(null);
 let mouseDown = false, rightDown = false, touchFire = false;
+let prevRightDown = false;
 let jumpQueued = 0, dashQueued = 0;
 const touchMove = { x: 0, y: 0 };
 let touchMode = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
@@ -3950,6 +4456,8 @@ window.addEventListener("keydown", (e) => {
   else if (code === "Digit2") switchSlot(1);
   else if (code === "KeyQ") switchSlot(player && player.slot === 0 ? 1 : 0);
   else if (code === "KeyR") startReload();
+  else if (code === "KeyF" || code === "KeyV") doMelee();
+  else if (code === "KeyG") throwGrenade();
 });
 window.addEventListener("keyup", (e) => {
   keys[e.code] = false;
@@ -4070,6 +4578,8 @@ for (const btn of Array.from(document.querySelectorAll(".tbtn"))) {
     else if (act === "dash") { if (state === "playing") dashQueued = 0.15; }
     else if (act === "switch") switchSlot(player && player.slot === 0 ? 1 : 0);
     else if (act === "reload") startReload();
+    else if (act === "melee") doMelee();
+    else if (act === "grenade") throwGrenade();
   });
   const release = () => {
     btn.classList.remove("is-down");
@@ -4090,31 +4600,40 @@ function syncMenuSelection() {
   for (const b of skillPick.querySelectorAll("[data-skill]")) {
     b.classList.toggle("is-active", b.dataset.skill === settings.skill);
   }
-  for (const b of loadoutPick.querySelectorAll("[data-weapon]")) {
-    b.classList.toggle("is-active", b.dataset.weapon === settings.weapon);
+  for (const b of loadoutPick.querySelectorAll("[data-primary]")) {
+    b.classList.toggle("is-active", b.dataset.primary === settings.primary);
+  }
+  for (const b of secondaryPick.querySelectorAll("[data-secondary]")) {
+    b.classList.toggle("is-active", b.dataset.secondary === settings.secondary);
+  }
+  for (const b of meleePick.querySelectorAll("[data-melee]")) {
+    b.classList.toggle("is-active", b.dataset.melee === settings.melee);
   }
 }
 function renderKeyHints() {
   if (touchMode) {
     menuKeys.innerHTML =
       "<span>🕹️ Stick: move</span><span>👆 Drag: look</span><span>🔥 Hold: shoot</span>" +
-      "<span>🦘 Jump ×2</span><span>⚡ Dash</span><span>🔄 Swap blaster</span>";
+      "<span>🦘 Jump ×2</span><span>⚡ Dash</span><span>🔄 Swap weapon</span>" +
+      "<span>👊 Melee</span><span>💣 Grenade</span>";
     menuTip.innerHTML = "Tap <b>⏸</b> at the top right to pause. Rotate your device for a wider view!";
     pauseKeys.innerHTML =
       "<span>🕹️ Left stick: move</span><span>👆 Drag the view: look</span>" +
       "<span>🔥 Hold to shoot</span><span>🦘 Jump (twice = double jump)</span>" +
-      "<span>⚡ Dash</span><span>↻ Reload</span><span>🔄 Switch blaster</span><span>⏸ Pause button: top right</span>";
+      "<span>⚡ Dash</span><span>👊 Melee</span><span>💣 Grenade</span>" +
+      "<span>↻ Reload</span><span>🔄 Swap weapon</span><span>⏸ Pause: top right</span>";
   } else {
     menuKeys.innerHTML =
       "<span><b>WASD</b> move</span><span><b>Mouse</b> look · <b>Click</b> shoot</span>" +
       "<span><b>Space</b> jump ×2</span><span><b>Shift</b> dash</span><span><b>R</b> reload</span>" +
-      "<span><b>1 / 2</b> swap blaster</span>";
-    menuTip.innerHTML = "Right-click aims. Press <b>Esc</b> to pause, <b>M</b> to mute.";
+      "<span><b>1 / 2</b> swap weapon</span><span><b>F</b> melee</span><span><b>G</b> grenade</span>";
+    menuTip.innerHTML = "Right-click aims (or airblast). <b>G</b> throws 2 grenades each round. <b>Esc</b> pauses.";
     pauseKeys.innerHTML =
       "<span><b>WASD</b> move</span><span><b>Mouse</b> look</span>" +
-      "<span><b>Left click</b> shoot</span><span><b>Right click</b> aim / zoom</span>" +
+      "<span><b>Left click</b> shoot</span><span><b>Right click</b> aim / zoom / airblast</span>" +
       "<span><b>Space</b> jump · twice = double jump</span><span><b>Shift</b> dash</span>" +
-      "<span><b>R</b> reload</span><span><b>1 / 2</b> switch blaster</span>" +
+      "<span><b>R</b> reload</span><span><b>1 / 2</b> switch weapon</span>" +
+      "<span><b>F</b> quick melee</span><span><b>G</b> throw grenade</span>" +
       "<span><b>Tab</b> scoreboard</span><span><b>M</b> sound on / off</span>";
   }
 }
@@ -4155,10 +4674,10 @@ function placeBodyAtSpawn(p, team, index) {
   p.walkPhase = 0; p.moveAmt = 0; p.justJumped = 0; p.stepTimer = 1.2;
 }
 function botWeaponForRound(bot, idx) {
-  if (settings.mode === 1) return pick(PRIMARY_KEYS);
-  if (settings.mode === 2) return bot.team === "blue" ? "blaster" : (idx === 0 ? "blaster" : "scatter");
-  if (bot.team === "blue") return idx === 1 ? "blaster" : "scatter";
-  return idx === 0 ? "blaster" : idx === 1 ? "scatter" : "boomtube";
+  if (settings.mode === 1) return pick(BOT_PRIMARIES);
+  if (settings.mode === 2) return bot.team === "blue" ? "ar" : (idx === 0 ? "ar" : "shotgun");
+  if (bot.team === "blue") return idx === 1 ? "ar" : "shotgun";
+  return idx === 0 ? "ar" : idx === 1 ? "shotgun" : "rpg";
 }
 function showCountdownNumber(n) {
   countdownShown = n;
@@ -4183,7 +4702,9 @@ function startRound(roundNo) {
     const idx = p.team === "blue" ? blueIdx++ : redIdx++;
     placeBodyAtSpawn(p, p.team, idx);
     if (p.isPlayer) {
-      p.primary = settings.weapon;
+      p.primary = settings.primary;
+      p.secondary = settings.secondary;
+      p.melee = settings.melee;
       resetAmmoForRound(p);
       p.fireTimer = 0; p.switchAnim = 0;
       p.damageMul = 1;
@@ -4198,6 +4719,8 @@ function startRound(roundNo) {
     }
   }
   vm.recoil = 0; vm.flash = 0; vm.switchAnim = 0; vm.adsT = 0;
+  vm.meleeAnim = 0; vm.flameSoundT = -10;
+  prevRightDown = false;
   mouseDown = false; rightDown = false; touchFire = false;
   jumpQueued = 0; dashQueued = 0; resetStick();
   setScoreHud();
@@ -4251,7 +4774,10 @@ function startMatch() {
   buildRoster();
   buildTags();
   vm.recoil = 0; vm.flash = 0; vm.switchAnim = 0; vm.adsT = 0; vm.bobT = 0;
+  vm.meleeAnim = 0; vm.spinAngle = 0; vm.flameSoundT = -10;
+  prevRightDown = false;
   shake = 0; hurtFlash = 0; fovKick = 0; viewRecoil = 0;
+  hudMeleeEmoji.dataset.key = "";
   startRound(1);
   syncTouchUi();
   if (!touchMode) requestLock();
@@ -4432,9 +4958,21 @@ skillPick.addEventListener("click", (e) => {
   syncMenuSelection();
 });
 loadoutPick.addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-weapon]");
+  const b = e.target.closest("button[data-primary]");
   if (!b) return;
-  settings.weapon = b.dataset.weapon;
+  settings.primary = b.dataset.primary;
+  syncMenuSelection();
+});
+secondaryPick.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-secondary]");
+  if (!b) return;
+  settings.secondary = b.dataset.secondary;
+  syncMenuSelection();
+});
+meleePick.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-melee]");
+  if (!b) return;
+  settings.melee = b.dataset.melee;
   syncMenuSelection();
 });
 playBtn.addEventListener("click", () => { ensureAudio(); startMatch(); });
@@ -4458,6 +4996,8 @@ function updateActive(dt) {
   vm.recoil = Math.max(0, vm.recoil - dt * 7);
   vm.flash = Math.max(0, vm.flash - dt);
   vm.switchAnim = Math.max(0, vm.switchAnim - dt * 5.5);
+  vm.meleeAnim = Math.max(0, vm.meleeAnim - dt * 3.6);
+  if (player && activeWeaponKey(player) === "minigun") vm.spinAngle += dt * 26 * (player.spin || 0);
   vm.bobT += dt * (2.5 + (player ? player.moveAmt : 0) * 6);
   if (hitmarkTimer > 0) {
     hitmarkTimer -= dt;
@@ -4605,6 +5145,20 @@ function drawPickups() {
   }
 }
 
+const BOT_GUNS = {
+  ar: { color: PAL.c3, len: 0.8, thick: 0.17 },
+  shotgun: { color: PAL.c1, len: 0.72, thick: 0.22 },
+  burst: { color: PAL.c5, len: 0.82, thick: 0.16 },
+  sniper: { color: PAL.c5, len: 1.1, thick: 0.16 },
+  rpg: { color: PAL.c4, len: 0.86, thick: 0.24 },
+  flame: { color: PAL.c1, len: 0.7, thick: 0.24 },
+  minigun: { color: PAL.c6, len: 0.8, thick: 0.26 },
+  gl: { color: PAL.c4, len: 0.76, thick: 0.24 },
+  handgun: { color: PAL.c6, len: 0.5, thick: 0.16 },
+  uzi: { color: PAL.c2, len: 0.56, thick: 0.17 },
+  revolver: { color: PAL.c2, len: 0.62, thick: 0.17 },
+  shorty: { color: PAL.c1, len: 0.55, thick: 0.2 },
+};
 function drawOneCharacter(p) {
   const flash = clamp(p.hitFlash / 0.22, 0, 1) * 0.65;
   const tint = (col) => (flash > 0.01 ? mixColor(col, PAL.surface, flash) : col);
@@ -4649,9 +5203,8 @@ function drawOneCharacter(p) {
   const cap = wpos(0, bobY + 1.79, 0.02);
   drawBox(cap.x, cap.y, cap.z, 0.2, 0.14, 0.2, tint(teamCol), yaw, 0, 0, { outline: true });
   // toy blaster held in front
-  const gunCol = p.weapon === "sharpshooter" ? PAL.c5 : p.weapon === "boomtube" ? PAL.c4 : p.weapon === "scatter" ? PAL.c1 : PAL.c3;
-  const gunLen = p.weapon === "sharpshooter" ? 1.1 : p.weapon === "boomtube" ? 0.86 : p.weapon === "scatter" ? 0.72 : 0.8;
-  const gunThick = p.weapon === "boomtube" ? 0.24 : p.weapon === "scatter" ? 0.22 : 0.17;
+  const gd = BOT_GUNS[p.weapon] || BOT_GUNS.ar;
+  const gunCol = gd.color, gunLen = gd.len, gunThick = gd.thick;
   const aimPitch = clamp(p.pitch, -0.8, 0.8);
   const kick = p.recoilAnim * 0.12;
   const g = wpos(0.32, bobY + 1.0 + Math.sin(aimPitch) * 0.1, -0.5 + kick);
@@ -4672,18 +5225,18 @@ function drawCharacterModels(cam) {
 
 const VM_SCALE = 0.7;
 const VM_PARTS = {
-  blaster: {
-    base: [0.3, -0.17, -0.75], ads: [0.025, -0.14, -0.72], muzzle: [0, 0.02, -0.79],
-    hands: [[0, -0.115, -0.35], [0, -0.155, 0.03]],
+  ar: {
+    base: [0.3, -0.17, -0.75], ads: [0.025, -0.14, -0.72], muzzle: [0, 0.02, -0.8],
+    hands: [[0, -0.12, -0.36], [0, -0.16, 0.03]],
     parts: [
       [0, 0, -0.18, 0.16, 0.17, 0.5, "c3"],
       [0, 0.02, -0.56, 0.075, 0.075, 0.36, "surface"],
       [0, 0.115, -0.22, 0.07, 0.06, 0.3, "c2"],
-      [0, -0.14, 0.02, 0.09, 0.2, 0.11, "c5"],
+      [0, -0.17, -0.1, 0.085, 0.2, 0.12, "c5"],
       [0, -0.02, 0.18, 0.12, 0.13, 0.18, "c3"],
     ],
   },
-  scatter: {
+  shotgun: {
     base: [0.3, -0.17, -0.75], ads: [0.025, -0.14, -0.72], muzzle: [0, 0.03, -0.7],
     hands: [[0, -0.13, -0.37], [0, -0.16, 0.03]],
     parts: [
@@ -4694,7 +5247,18 @@ const VM_PARTS = {
       [0, -0.02, 0.16, 0.14, 0.14, 0.16, "c1"],
     ],
   },
-  sharpshooter: {
+  burst: {
+    base: [0.3, -0.17, -0.78], ads: [0.025, -0.14, -0.75], muzzle: [0, 0.02, -0.82],
+    hands: [[0, -0.115, -0.34], [0, -0.155, 0.04]],
+    parts: [
+      [0, 0, -0.18, 0.14, 0.15, 0.46, "c5"],
+      [0, 0.02, -0.55, 0.06, 0.06, 0.4, "surface"],
+      [0, 0.11, -0.2, 0.06, 0.055, 0.3, "c2"],
+      [0, -0.02, 0.18, 0.11, 0.13, 0.2, "c5"],
+      [0, -0.145, 0.04, 0.085, 0.18, 0.1, "c5"],
+    ],
+  },
+  sniper: {
     base: [0.3, -0.17, -0.8], ads: [0.02, -0.14, -0.78], muzzle: [0, 0.03, -1.09],
     hands: [[0, -0.1, -0.36], [0, -0.15, 0.04]],
     parts: [
@@ -4705,7 +5269,7 @@ const VM_PARTS = {
       [0, -0.14, 0.04, 0.085, 0.18, 0.1, "c1"],
     ],
   },
-  boomtube: {
+  rpg: {
     base: [0.31, -0.18, -0.76], ads: [0.03, -0.15, -0.73], muzzle: [0, 0.02, -0.86],
     hands: [[0, -0.16, -0.18], [0, -0.165, 0.02]],
     parts: [
@@ -4716,23 +5280,109 @@ const VM_PARTS = {
       [0, 0.02, 0.04, 0.17, 0.17, 0.14, "c4"],
     ],
   },
-  pistol: {
-    base: [0.26, -0.15, -0.62], ads: [0.02, -0.125, -0.6], muzzle: [0, 0.03, -0.38],
+  flame: {
+    base: [0.3, -0.17, -0.75], ads: [0.025, -0.14, -0.72], muzzle: [0, 0.02, -0.68],
+    hands: [[0, -0.12, -0.3], [0, -0.15, 0.03]],
+    parts: [
+      [0, 0, -0.14, 0.2, 0.18, 0.42, "c1"],
+      [0, 0.02, -0.47, 0.14, 0.14, 0.32, "c2"],
+      [0, 0.16, -0.06, 0.15, 0.16, 0.24, "c3"],
+      [0, -0.15, 0.04, 0.09, 0.19, 0.11, "c5"],
+      [0, 0.02, -0.66, 0.06, 0.06, 0.08, "c2"],
+    ],
+  },
+  minigun: {
+    base: [0.31, -0.18, -0.76], ads: [0.03, -0.15, -0.73], muzzle: [0, 0.02, -0.9],
+    hands: [[0, -0.15, -0.14], [0, -0.16, 0.04]],
+    parts: [
+      [0, -0.02, -0.12, 0.2, 0.2, 0.44, "c3"],
+      [0, 0.03, -0.58, 0.17, 0.17, 0.5, "c6", true],
+      [0, 0.03, -0.58, 0.11, 0.11, 0.52, "c5", true],
+      [0, -0.19, -0.08, 0.2, 0.2, 0.2, "c2"],
+      [0, -0.16, 0.1, 0.08, 0.18, 0.1, "c5"],
+    ],
+  },
+  gl: {
+    base: [0.3, -0.17, -0.75], ads: [0.025, -0.14, -0.72], muzzle: [0, 0.03, -0.68],
+    hands: [[0, -0.13, -0.24], [0, -0.15, 0.03]],
+    parts: [
+      [0, 0, -0.14, 0.2, 0.2, 0.44, "c4"],
+      [0, 0.03, -0.44, 0.23, 0.23, 0.22, "c1"],
+      [0, 0.03, -0.56, 0.12, 0.12, 0.06, "ink"],
+      [0, -0.17, -0.04, 0.2, 0.2, 0.2, "c2"],
+      [0, -0.15, 0.12, 0.08, 0.18, 0.1, "c5"],
+    ],
+  },
+  handgun: {
+    base: [0.26, -0.15, -0.62], ads: [0.02, -0.125, -0.6], muzzle: [0, 0.03, -0.42],
     hands: [[0, -0.13, 0.04]],
     parts: [
       [0, 0, -0.08, 0.11, 0.13, 0.28, "c6"],
-      [0, 0.03, -0.27, 0.055, 0.055, 0.14, "surface"],
+      [0, 0.03, -0.28, 0.055, 0.055, 0.15, "surface"],
       [0, -0.12, 0.04, 0.085, 0.18, 0.1, "c5"],
+    ],
+  },
+  uzi: {
+    base: [0.27, -0.15, -0.64], ads: [0.025, -0.13, -0.62], muzzle: [0, 0.02, -0.44],
+    hands: [[0, -0.1, -0.22], [0, -0.14, 0.05]],
+    parts: [
+      [0, 0, -0.1, 0.13, 0.15, 0.34, "c2"],
+      [0, 0.02, -0.31, 0.05, 0.05, 0.16, "surface"],
+      [0, -0.2, -0.02, 0.07, 0.28, 0.1, "c5"],
+      [0, -0.1, 0.09, 0.08, 0.16, 0.09, "c5"],
+    ],
+  },
+  revolver: {
+    base: [0.26, -0.15, -0.63], ads: [0.02, -0.125, -0.61], muzzle: [0, 0.03, -0.5],
+    hands: [[0, -0.14, 0.07]],
+    parts: [
+      [0, 0, -0.08, 0.12, 0.14, 0.3, "c2"],
+      [0, 0.03, -0.33, 0.07, 0.07, 0.3, "surface"],
+      [0, 0.005, -0.1, 0.14, 0.14, 0.16, "c5"],
+      [0, -0.14, 0.08, 0.09, 0.2, 0.12, "c5"],
+    ],
+  },
+  shorty: {
+    base: [0.29, -0.17, -0.74], ads: [0.025, -0.14, -0.71], muzzle: [0, 0.03, -0.54],
+    hands: [[0, -0.13, -0.28], [0, -0.16, 0.05]],
+    parts: [
+      [0, 0, -0.08, 0.2, 0.18, 0.34, "c1"],
+      [0, 0.03, -0.34, 0.16, 0.15, 0.28, "surface"],
+      [0, -0.15, 0.08, 0.09, 0.2, 0.11, "c5"],
     ],
   },
 };
 
+function drawMeleeView() {
+  const p = player;
+  const t = 1 - clamp(vm.meleeAnim, 0, 1);
+  const out = Math.sin(Math.min(1, t * 1.12) * Math.PI);
+  if (p.melee === "fists") {
+    const x = lerp(0.34, 0.07, out), y = lerp(-0.34, -0.16, out), z = lerp(-0.55, -0.95, out);
+    drawBox(x + 0.1, y - 0.08, z + 0.3, 0.16, 0.16, 0.52, PAL.surface, 0.1, 0.15, 0.2, { outline: true });
+    drawBox(x, y, z, 0.24, 0.24, 0.24, PAL.c2, 0.1, 0.15, 0.35, { outline: true });
+  } else if (p.melee === "knife") {
+    const x = lerp(0.32, 0.04, out), y = lerp(-0.28, -0.12, out), z = lerp(-0.55, -0.95, out);
+    const roll = lerp(-0.5, 0.7, out);
+    drawBox(x + 0.06, y - 0.08, z + 0.16, 0.14, 0.14, 0.2, PAL.c2, 0.1, 0.1, roll, { outline: true });
+    drawBox(x, y, z, 0.06, 0.14, 0.34, PAL.ink, 0.1, 0.1, roll, { outline: true });
+    drawBox(x - 0.02, y + 0.03, z - 0.26, 0.05, 0.1, 0.36, PAL.surface, 0.1, 0.1, roll, { outline: true });
+  } else {
+    const x = lerp(0.36, -0.02, out), y = lerp(-0.32, -0.1, out), z = lerp(-0.5, -0.75, out);
+    const roll = lerp(0.9, -0.9, out);
+    drawBox(x + 0.08, y - 0.06, z + 0.25, 0.14, 0.14, 0.24, PAL.c2, 0, 0, roll, { outline: true });
+    drawBox(x + 0.06, y - 0.04, z + 0.12, 0.06, 0.08, 0.34, PAL.c1, 0, 0, roll, { outline: true });
+    drawBox(x - 0.02, y + 0.02, z - 0.24, 0.045, 0.1, 0.95, PAL.surface, 0, 0, roll, { outline: true });
+  }
+}
+
 function drawViewModel() {
+  if (vm.meleeAnim > 0) { drawMeleeView(); return; }
   const p = player;
   const key = activeWeaponKey(p);
   const w = WEAPONS[key];
   const a = p.ammo[key];
-  const def = VM_PARTS[key];
+  const def = VM_PARTS[key] || VM_PARTS.ar;
   const ads = vm.adsT;
   let bx = lerp(def.base[0], def.ads[0], ads);
   let by = lerp(def.base[1], def.ads[1], ads);
@@ -4757,18 +5407,19 @@ function drawViewModel() {
   const rotZ = roll + Math.sin(vm.bobT * 0.5) * 0.012 * mov;
   const R = mat3Euler(rotY, rotX, rotZ);
   const S = VM_SCALE;
-  function part(ox, oy, oz, sx, sy, sz, color, unlit, outline) {
+  function part(ox, oy, oz, sx, sy, sz, color, unlit, outline, spin) {
     ox *= S; oy *= S; oz *= S;
     const wx = bx + R[0] * ox + R[3] * oy + R[6] * oz;
     const wy = by + R[1] * ox + R[4] * oy + R[7] * oz;
     const wz = bz + R[2] * ox + R[5] * oy + R[8] * oz;
-    drawBox(wx, wy, wz, sx * S, sy * S, sz * S, color, rotY, rotX, rotZ, { unlit: !!unlit, outline: outline !== false });
+    drawBox(wx, wy, wz, sx * S, sy * S, sz * S, color, rotY, rotX, rotZ + (spin ? vm.spinAngle : 0), { unlit: !!unlit, outline: outline !== false });
   }
   for (const hnd of def.hands) part(hnd[0], hnd[1], hnd[2], 0.135, 0.14, 0.16, PAL.c2, false, true);
-  for (const pt of def.parts) part(pt[0], pt[1], pt[2], pt[3], pt[4], pt[5], PAL[pt[6]], false, true);
+  for (const pt of def.parts) part(pt[0], pt[1], pt[2], pt[3], pt[4], pt[5], PAL[pt[6]], false, true, pt[7]);
   if (vm.flash > 0 && !(w.scope && ads > 0.55)) {
     const m = def.muzzle;
-    part(m[0], m[1], m[2] - 0.05, 0.22, 0.22, 0.22, PAL.c2, true, false);
+    const fc = key === "flame" ? PAL.c1 : PAL.c2;
+    part(m[0], m[1], m[2] - 0.05, 0.22, 0.22, 0.22, fc, true, false);
     part(m[0], m[1], m[2] - 0.08, 0.38, 0.07, 0.08, PAL.c2, true, false);
     part(m[0], m[1], m[2] - 0.08, 0.07, 0.38, 0.08, PAL.c2, true, false);
     const fx = Math.cos(vm.flashSeed) * 0.12, fy = Math.sin(vm.flashSeed) * 0.12;
