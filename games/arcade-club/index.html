@@ -1880,7 +1880,8 @@ const PAL = {
   c5: hexToRgb(readToken("--c5")),
   c6: hexToRgb(readToken("--c6")),
 };
-const SKY = mixColor(PAL.c3, PAL.surface, 0.42);
+const SKY = mixColor(PAL.c3, PAL.c5, 0.35).map((v) => v * 0.68); // evening at the horizon
+const SKY_HIGH = mixColor(PAL.c3, PAL.c5, 0.35).map((v) => v * v * 0.25);
 const FLOOR_A = PAL.bg;
 const FLOOR_B = mixColor(PAL.bg, PAL.c2, 0.2);
 const WHITE = [1, 1, 1];
@@ -2164,6 +2165,7 @@ function initGL() {
     count: se.length / 9,
   };
   initGiantGL(compile, buf);
+  initWinterGL(compile, buf);
   curMesh = null;
   return true;
 }
@@ -2249,10 +2251,7 @@ function drawBeam(ax, ay, az, bx, by, bz, thickness, color, opts) {
 const _beamM = new Float32Array(16);
 const _beamN = new Float32Array(9);
 
-function drawStaticArena() {
-  bindMesh(staticFill);
-  setMaterialMat4(IDENT4, IDENT3, WHITE, false);
-  gl.drawElements(gl.TRIANGLES, staticFill.count, gl.UNSIGNED_SHORT, 0);
+function drawArenaOutlines() {
   if (staticEdge.count > 0) {
     bindMesh(staticEdge);
     setMaterialMat4(IDENT4, IDENT3, PAL.ink, true);
@@ -2284,6 +2283,7 @@ const MAX_GRENADES = 2;
 const BLUE_SPAWNS = [{ x: 0, z: 15.2 }, { x: -3.6, z: 15.2 }, { x: 3.6, z: 15.2 }, { x: -7.2, z: 15.2 }, { x: 7.2, z: 15.2 }];
 const RED_SPAWNS = [{ x: 0, z: -15.2 }, { x: 3.6, z: -15.2 }, { x: -3.6, z: -15.2 }, { x: 7.2, z: -15.2 }, { x: -7.2, z: -15.2 }];
 const HEALTH_SPOTS = [{ x: 15.3, z: 0 }, { x: -15.3, z: 0 }];
+const PONDS = [{ x: 11.6, z: 0 }, { x: -11.6, z: 0 }]; // frozen, just for looks
 const HEALTH_RESPAWN = 18;
 const HEALTH_HEAL = 50;
 
@@ -2365,17 +2365,10 @@ function buildArena() {
   for (const s of RED_SPAWNS) addStaticBox(s.x, -0.005, s.z, 1.5, 0.04, 1.5, PAL.c1, true);
   // Health pads
   for (const s of HEALTH_SPOTS) addStaticBox(s.x, -0.005, s.z, 1.9, 0.04, 1.9, PAL.c5, true);
-  // Fluffy block clouds outside the arena (bright white even on their shaded undersides)
-  const cloudCol = [1.5, 1.5, 1.5];
-  const cloudSpots = [
-    [-15, 15, -28, 1.2], [14, 13.6, -30, 1.0], [27, 16.5, 7, 1.3],
-    [-27, 14.5, 9, 1.1], [11, 17, 29, 1.2], [-13, 15.5, 27, 1.0],
-    [-31, 16, -8, 1.0], [24, 15, -22, 0.9],
-  ];
-  for (const [cx, cy, cz, sc] of cloudSpots) {
-    addStaticBox(cx, cy, cz, 5.5 * sc, 1.8 * sc, 3.4 * sc, cloudCol, true);
-    addStaticBox(cx - 1.6 * sc, cy + 1.1 * sc, cz + 0.2, 3.0 * sc, 1.6 * sc, 2.6 * sc, cloudCol, true);
-    addStaticBox(cx + 1.8 * sc, cy - 0.4 * sc, cz - 0.3, 2.6 * sc, 1.3 * sc, 2.4 * sc, cloudCol, true);
+  // The gift trees and snowmen on the corner crates (their looks are in buildWinter)
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const tree = sx * sz < 0, r = tree ? 0.55 : 0.5, x = sx * 14.3, z = sz * 14.3;
+    SOLIDS.push({ minX: x - r, maxX: x + r, minY: 2.4, maxY: tree ? 5.6 : 5, minZ: z - r, maxZ: z + r });
   }
 }
 buildArena();
@@ -6708,6 +6701,544 @@ function setGiantBones(p, x, y, z, yaw, tilt) {
 const _giantRoot = new Float32Array(16), _giantLocal = new Float32Array(16), _ballM = new Float32Array(16);
 
 // ── snow and ice shader ──
+// ─────────────────────────────────────────────────────────────
+//  Christmas: trees, presents, candy canes, snowmen, lights, snow, night sky
+// ─────────────────────────────────────────────────────────────
+let winterGL = null;
+const winterTime = () => simTime % 7200;
+const wallYaw = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
+// Spot on the inside of a wall. side 0-3, u = along the wall, out = distance from it.
+function wallSpot(side, u, out) {
+  const e = ARENA_HALF - out;
+  return side === 0 ? [u, -e] : side === 1 ? [-u, e] : side === 2 ? [-e, -u] : [e, u];
+}
+
+function buildWinter() {
+  const W = PAL.surface, solid = [], cover = [], glows = [];
+  // Every color is mixed from the crayons.
+  const X = {
+    snow: mixColor(W, PAL.c3, 0.12), pine: mulColor(PAL.c4, [0.34, 0.54, 0.62]), leafA: mulColor(PAL.c4, [0.4, 0.68, 0.72]), leafB: mulColor(PAL.c4, [0.48, 0.77, 0.78]),
+    red: mulColor(PAL.c1, [0.92, 0.4, 0.55]), gold: PAL.c2, blue: mulColor(PAL.c3, [0.65, 0.76, 0.95]), green: mulColor(PAL.c4, [0.42, 0.82, 0.85]),
+    grape: PAL.c5, teal: mixColor(PAL.c3, PAL.c4, 0.4), trunk: mixColor(mixColor(PAL.c1, PAL.c2, 0.4), PAL.ink, 0.72), stick: mixColor(mixColor(PAL.c1, PAL.c2, 0.4), PAL.ink, 0.62),
+    carrot: mixColor(PAL.c1, PAL.c2, 0.45), hat: mixColor(PAL.ink, PAL.c3, 0.1), coal: shadeColor(PAL.ink, 0.5), wire: mixColor(PAL.ink, PAL.c4, 0.15),
+    ice: mixColor(W, PAL.c3, 0.2), warm: mixColor(mixColor(PAL.c2, PAL.c1, 0.16), W, 0.14), stone: mixColor(PAL.ink, PAL.c3, 0.45), tower: mixColor(shadeColor(PAL.c3, 0.5), PAL.ink, 0.45),
+  };
+  const FAIRY = [X.warm, PAL.c1, glowColor(PAL.c4, PAL.c4, 0.12), PAL.c3, PAL.c6];
+
+  // ── Shapes: lists of [position, normal]
+  const flat = (tris) => tris.flatMap((t) => { const n = v3norm(v3cross(v3sub(t[1], t[0]), v3sub(t[2], t[0]))); return t.map((p) => [p, n]); });
+  const BOX = CUBE_TEMPLATE.indices.map((i) => [CUBE_TEMPLATE.verts[i].p, CUBE_TEMPLATE.verts[i].n]);
+  const OCT = flat([1, -1].flatMap((y) => [0, 1, 2, 3].map((i) => {
+    const at = (k) => [Math.round(Math.sin(k * Math.PI / 2)), 0, Math.round(Math.cos(k * Math.PI / 2))];
+    return y > 0 ? [at(i), at(i + 1), [0, 1, 0]] : [at(i + 1), at(i), [0, -1, 0]];
+  })));
+  const ball = (rows, cols) => {
+    const at = (i, j) => { const a = i * Math.PI / rows, b = j * TAU / cols, p = [Math.sin(a) * Math.sin(b), Math.cos(a), Math.sin(a) * Math.cos(b)]; return [p, p]; };
+    const out = [];
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+      if (i) out.push(at(i, j), at(i + 1, j), at(i, j + 1));
+      if (i < rows - 1) out.push(at(i, j + 1), at(i + 1, j), at(i + 1, j + 1));
+    }
+    return out;
+  };
+  const BALL = ball(6, 9), BIG_BALL = ball(12, 18);
+  const tube = (n, top) => {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const at = (k, r, y) => { const a = k * TAU / n; return [[Math.sin(a) * r, y, Math.cos(a) * r], v3norm([Math.sin(a), top ? 0 : 1, Math.cos(a)])]; };
+      const [a, b, c, d] = [at(i, 1, -0.5), at(i + 1, 1, -0.5), at(i + 1, top, 0.5), at(i, top, 0.5)];
+      out.push(a, b, c);
+      if (top) out.push(a, c, d, ...[d, c].map((v) => [v[0], [0, 1, 0]]), [[0, 0.5, 0], [0, 1, 0]]);
+    }
+    return out;
+  };
+  const TUBE = tube(10, 1), CONE = tube(7, 0);
+  const SKIRT = flat(Array.from({ length: 18 }, (_, i) => {
+    const at = (k) => { const a = k * Math.PI / 9, r = k % 2 ? 0.74 : 1; return [r * Math.sin(a), k % 2 ? -0.4 : -0.5, r * Math.cos(a)]; };
+    return [[[0, 0.5, 0], at(i), at(i + 1)], [[0, -0.3, 0], at(i + 1), at(i)]];
+  }).flat());
+  const STAR = flat(Array.from({ length: 10 }, (_, i) => {
+    const at = (k) => { const a = k * Math.PI / 5, r = k % 2 ? 0.42 : 1; return [r * Math.sin(a), r * Math.cos(a), 0]; };
+    return [[[0, 0, 0.3], at(i + 1), at(i)], [[0, 0, -0.3], at(i), at(i + 1)]];
+  }).flat());
+  const HOOK = (() => {
+    const at = (i, j) => { const a = i * Math.PI / 18, b = j * TAU / 8, r = 1 + 0.235 * Math.cos(b); return [[r * Math.cos(a), r * Math.sin(a), 0.235 * Math.sin(b)], [Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)]]; };
+    const out = [];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 8; j++) out.push(at(i, j), at(i + 1, j), at(i, j + 1), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1));
+    return out;
+  })();
+
+  const tri = (list, p, n, color, snow, glow) => list.push(p[0], p[1], p[2], n[0], n[1], n[2], color[0], color[1], color[2], snow, glow);
+  // Put a shape into the world. snow: "top" = snow on faces that look up, "fir" = snowy tip.
+  function put(shape, x, y, z, w, h, d, color, o = {}) {
+    const m = mat3Euler(o.yaw || 0, o.pitch || 0, o.roll || 0);
+    const turn = (a, b, c) => [m[0] * a + m[3] * b + m[6] * c, m[1] * a + m[4] * b + m[7] * c, m[2] * a + m[5] * b + m[8] * c];
+    for (const [p, n] of shape) {
+      const q = turn(p[0] * w, p[1] * h, p[2] * d), nn = v3norm(turn(n[0] / w, n[1] / h, n[2] / d));
+      const snow = o.snow === "fir" ? 1.04 - 1.7 * (0.5 - p[1]) / 0.62 : o.snow === "top" && nn[1] > 0.5 ? 1 : 0;
+      tri(solid, [q[0] + x, q[1] + y, q[2] + z], nn, color, snow, o.glow || 0);
+    }
+  }
+  const box = (x, y, z, w, h, d, color, o) => put(BOX, x, y + h / 2, z, w, h, d, color, o);
+  const post = (x, y, z, r, h, color, o) => put(TUBE, x, y + h / 2, z, r, h, r, color, o);
+  function rod(a, b, t, color) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.hypot(dx, dy, dz);
+    put(BOX, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, t, t, len, color, { yaw: Math.atan2(dx, dz), pitch: -Math.asin(dy / len) });
+  }
+
+  // ── Decorations
+  function light(x, y, z, color = X.warm, r = 0.075, halo = 0.5) {
+    put(OCT, x, y, z, r, r * 1.25, r, color, { glow: 1 });
+    glows.push([x, y, z, color, halo]);
+  }
+  function swag(a, b, sag = 0.35, { step = 0.62, colors = [X.warm], r = 0.07, halo = 0.5 } = {}) {
+    const far = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(1, Math.round(far / step)), parts = clamp(Math.round(far / 0.9), 4, 14);
+    const at = (k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k) - 4 * sag * k * (1 - k), lerp(a[2], b[2], k)];
+    for (let i = 0; i < parts; i++) rod(at(i / parts), at((i + 1) / parts), 0.026, X.wire);
+    for (let i = 0; i < n; i++) { const p = at((i + 0.5) / n); light(p[0], p[1] - 0.08, p[2], colors[i % colors.length], r, halo); }
+  }
+  function fir(x, y, z, h, r, tiers) {
+    post(x, y, z, r * 0.16, h * 0.14 + 0.2, X.trunk);
+    const base = y + h * 0.14, g = h * 0.86;
+    for (let i = 0; i < tiers; i++) {
+      const k = i / tiers, th = g * (1.62 - k * 0.35) / tiers, tw = r * (1 - 0.8 * k);
+      put(SKIRT, x, base + g * k * 0.94 + th / 2, z, tw, th, tw, shadeColor(X.pine, 1 + k * 0.25), { yaw: i * 0.35, snow: "fir" });
+    }
+  }
+  function star(x, y, z, r) {
+    put(STAR, x, y, z, r, r, r, X.gold, { glow: 1, yaw: Math.atan2(-x, -z) });
+    glows.push([x, y, z, X.gold, r * 4.2]);
+  }
+  function gift(x, y, z, w, h, d, color, ribbon, yaw) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), o = { yaw };
+    box(x, y, z, w, h * 0.8, d, color, o);
+    box(x, y + h * 0.74, z, w * 1.07, h * 0.26, d * 1.07, mixColor(color, W, 0.12), o);
+    box(x, y - 0.004, z, w * 0.19, h + 0.014, d * 1.09, ribbon, o);
+    box(x, y - 0.004, z, w * 1.09, h + 0.012, d * 0.19, ribbon, o);
+    for (const k of [-1, 1]) box(x + k * w * 0.17 * c, y + h + 0.01, z - k * w * 0.17 * s, w * 0.3, w * 0.12, w * 0.17, ribbon, { yaw, roll: k * 0.55 });
+    box(x, y + h + 0.005, z, w * 0.12, w * 0.12, w * 0.14, ribbon, o);
+  }
+  function cane(x, y, z, h, side, yaw) {
+    const r = 0.09, p = r / 0.235, n = Math.round((h - p) / 0.2), dx = side * p * Math.cos(yaw), dz = -side * p * Math.sin(yaw);
+    for (let i = 0; i < n; i++) post(x, y + i * 0.2, z, r, 0.204, i % 2 ? W : X.red);
+    for (let i = 0; i < 7; i++) put(HOOK, x + dx, y + n * 0.2, z + dz, p, p, p, (i + n) % 2 ? W : X.red, { yaw, roll: side > 0 ? Math.PI - (i + 1) * Math.PI / 6 : i * Math.PI / 6 });
+    box(x, y, z, 0.36, 0.16, 0.36, X.snow, { snow: "top" });
+  }
+  function snowman(x, y, z, k, yaw) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), at = (a, b, d) => [x + (a * c + d * s) * k, y + b * k, z + (d * c - a * s) * k];
+    const orb = (a, b, d, r, color, h = r) => put(r > 0.3 ? BIG_BALL : BALL, ...at(a, b, d), r * k, h * k, r * k, color);
+    orb(0, 0.62, 0, 0.76, X.snow, 0.68); orb(0, 1.52, 0, 0.56, X.snow, 0.52); orb(0, 2.2, 0, 0.4, X.snow, 0.38);
+    for (const a of [-0.15, 0.15]) orb(a, 2.29, 0.355, 0.055, X.coal);
+    for (let i = -2; i <= 2; i++) orb(i * 0.075, 2.055 + Math.abs(i) * 0.022, 0.362, 0.028, X.coal);
+    for (const b of [1.36, 1.6, 1.82]) orb(0, b, b > 1.7 ? 0.47 : 0.555, 0.052, X.coal);
+    put(CONE, ...at(0, 2.18, 0.56), 0.07 * k, 0.4 * k, 0.07 * k, X.carrot, { yaw, pitch: Math.PI / 2 });
+    put(BIG_BALL, ...at(0, 1.9, 0), 0.45 * k, 0.13 * k, 0.45 * k, X.red);
+    const t = at(0.24, 1.6, 0.43);
+    box(t[0], t[1] - 0.18 * k, t[2], 0.17 * k, 0.5 * k, 0.075 * k, X.red, { yaw, roll: 0.12 });
+    post(...at(0, 2.49, 0), 0.43 * k, 0.055 * k, X.hat); post(...at(0, 2.52, 0), 0.29 * k, 0.44 * k, X.hat); post(...at(0, 2.56, 0), 0.3 * k, 0.1 * k, X.red);
+    for (const a of [-1, 1]) { rod(at(a * 0.48, 1.62, 0), at(a * 1.05, 1.98, 0.12), 0.065 * k, X.stick); rod(at(a * 0.88, 1.87, 0.08), at(a * 0.98, 2.12, 0.2), 0.045 * k, X.stick); }
+  }
+  function icicles(side, from, to, y, out, seed) {
+    for (let u = from, i = seed; u < to; i++) {
+      const h = 0.1 + 0.27 * (i * 37 % 19 / 19), r = 0.016 + h * 0.075, [x, z] = wallSpot(side, u, out);
+      put(CONE, x, y - h / 2, z, r, h, r, X.ice, { pitch: Math.PI, glow: 0.3 });
+      u += 0.12 + 0.3 * (i * 53 % 23 / 23);
+    }
+  }
+  const mound = (x, z, w, d, h) => put(BIG_BALL, x, 0, z, w / 2, h, d / 2, X.snow);
+  function wreath(side, u, y, r, out) {
+    const [x, z] = wallSpot(side, u, out), yaw = wallYaw[side], c = Math.cos(yaw), s = Math.sin(yaw);
+    const at = (a, b) => [x + a * c + b * s, z - a * s + b * c];
+    for (let i = 0; i < 12; i++) {
+      const a = i * TAU / 12, dx = r * Math.sin(a), dy = r * Math.cos(a), p = at(dx, 0), q = at(dx, r * 0.15);
+      box(p[0], y + dy - r * 0.24, p[1], r * 0.5, r * 0.48, r * 0.22, i % 2 ? X.leafA : X.leafB, { yaw, roll: -a + 0.4 });
+      if (i % 3 === 1) put(OCT, q[0], y + dy, q[1], r * 0.11, r * 0.11, r * 0.11, X.gold, { glow: 0.6 });
+    }
+    for (const k of [-1, 1]) { const p = at(k * r * 0.24, r * 0.14); box(p[0], y - r * 1.14, p[1], r * 0.42, r * 0.27, r * 0.16, X.red, { yaw, roll: k * 0.5 }); }
+  }
+  function garland(side, from, to, y, out) {
+    const at = (k) => { const [x, z] = wallSpot(side, lerp(from, to, k), out); return [x, y - 4 * 0.24 * k * (1 - k), z]; };
+    for (let i = 0; i < 6; i++) rod(at(i / 6), at((i + 1) / 6), 0.13, i % 2 ? X.leafA : X.leafB);
+    for (let i = 0; i < 6; i++) { const p = at((i + 0.5) / 6), q = wallSpot(side, lerp(from, to, (i + 0.5) / 6), out + 0.1); light(q[0], p[1] + 0.06, q[1], i % 2 ? mixColor(X.warm, W, 0.4) : X.warm, 0.055, 0.3); }
+  }
+  // Fairy lights that wind up a tree
+  function spiral(x, y, z, h, r, n, turn, colors, size, halo) {
+    for (let i = 0; i < n; i++) {
+      const k = (i + 0.5) / n, a = i * turn, q = r * 0.925 * (1 - k * 0.93) + 0.1;
+      light(x + q * Math.sin(a), y + h * (0.155 + k * 0.785), z + q * Math.cos(a), colors[(i * 3 + (i >> 3)) % colors.length], size, halo);
+    }
+  }
+
+  // ── The gift trees and the snowmen on the corner crates
+  const GIFTS = [
+    [-1.28, 0.62, 0.62, 0.56, 0.56, X.red, X.gold, 0.3], [-0.52, 0.86, 0.74, 0.5, 0.6, X.blue, W, -0.25], [0.3, 0.9, 0.6, 0.74, 0.6, X.green, X.gold, 0.12],
+    [1.02, 0.72, 0.78, 0.52, 0.62, X.gold, X.red, -0.35], [-1.3, 0.6, 0.46, 0.4, 0.46, X.grape, W, 0.8, 0.58], [1.12, 0.72, 0.42, 0.38, 0.42, X.teal, W, 0.5, 0.54], [-0.44, 0.8, 0.4, 0.34, 0.4, W, X.red, 0.6, 0.52],
+  ];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = sx * 14.3, z = sz * 14.3, yaw = Math.atan2(-sx, -sz), c = Math.cos(yaw), s = Math.sin(yaw);
+    const at = (a, b) => [x + a * c + b * s, z - a * s + b * c];
+    if (sx * sz < 0) {
+      const y = 2.4, h = 7.2, r = 1.86;
+      fir(x, y, z, h, r, 6);
+      spiral(x, y, z, h, r, 74, 0.66, FAIRY, 0.052, 0.36);
+      for (let i = 0; i < 34; i++) {
+        const k = i % 17 / 17, a = i * 2.4, q = 1.66 * (1 - k * 0.9) + 0.04;
+        put(BALL, x + q * Math.sin(a), y + 1 + k * (h - 1.9), z + q * Math.cos(a), 0.1 - k * 0.03, 0.1 - k * 0.03, 0.1 - k * 0.03, [X.red, X.gold, X.blue, W][i % 4], { glow: 0.15 });
+      }
+      star(x, y + h + 0.36, z, 0.42);
+      for (const [a, b, w, gh, d, color, ribbon, turn, up = 0] of GIFTS) {
+        const p = at(a, b + 1.25);
+        gift(p[0], 1.22 + up, p[1], w, gh, d, color, ribbon, yaw + turn);
+      }
+    } else {
+      snowman(x, 2.4, z, 0.86, yaw);
+      let p = at(-1.0, 1.95); gift(p[0], 1.22, p[1], 0.52, 0.44, 0.5, X.grape, X.gold, yaw + 0.4);
+      p = at(0.95, 2.0); gift(p[0], 1.22, p[1], 0.6, 0.5, 0.52, X.green, W, yaw - 0.3);
+    }
+  }
+
+  // ── The walls
+  for (let side = 0; side < 4; side++) {
+    const yaw = wallYaw[side];
+    for (let i = 0; i < 12; i++) garland(side, i * 3 - 18, i * 3 - 15, 4.72, 0.1);
+    wreath(side, 0, 3.7, 0.42, 0.12);
+    icicles(side, -17.9, 17.9, 4.2, 0.03, 3 + side * 5);
+    for (let i = 0; i < 8; i++) {
+      const a = wallSpot(side, i * 4.6 - 18.4, -0.3), b = wallSpot(side, i * 4.6 - 13.8, -0.3);
+      swag([a[0], 6.15, a[1]], [b[0], 6.15, b[1]], 0.55, { step: 0.92, halo: 0.62, r: 0.085 });
+      post(a[0], 5.3, a[1], 0.05, 0.88, X.wire);
+    }
+    // Snow along the top of the wall
+    const [x, z] = wallSpot(side, 0, -0.75);
+    box(x, 5.28, z, 41.2, 0.2, 1.84, X.snow, { yaw });
+    for (const [u, k] of [[-1.58, -1], [1.58, 1], [-8.8, -1], [-7.2, 1], [7.2, -1], [8.8, 1]]) { const p = wallSpot(side, u, 0.3); cane(p[0], 0, p[1], 2.75, k, yaw); }
+    for (const [u, w, d, h] of [[-10.6, 2.6, 1.2, 0.42], [10.7, 2.8, 1.1, 0.46], [-4.2, 3.2, 1.0, 0.36], [4.5, 2.6, 0.9, 0.32]]) {
+      const p = wallSpot(side, u, 0.1);
+      mound(p[0], p[1], side < 2 ? w : d, side < 2 ? d : w, h);
+    }
+  }
+  // Strings of lights across the corners
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    swag([sx * 4.6, 6.15, sz * 18.3], [sx * 18.3, 6.15, sz * 4.6], 0.75, { step: 0.86, halo: 0.62, r: 0.085 });
+    swag([0, 6.15, sz * 18.3], [sx * 18.3, 6.15, 0], 1.0, { step: 0.95, halo: 0.62, r: 0.085 });
+  }
+  // Colored lights along the long barriers
+  for (const s of [-1, 1]) for (const f of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const a = -2.5 + i * 1.667, b = a + 1.667, o = { step: 0.42, colors: FAIRY, r: 0.056, halo: 0.2 };
+    swag([s * 8.2 + f * 0.76, 1.68, a], [s * 8.2 + f * 0.76, 1.68, b], 0.13, o);
+    swag([a, 1.48, s * 8.2 + f * 0.76], [b, 1.48, s * 8.2 + f * 0.76], 0.13, o);
+  }
+
+  // ── Outside: big trees, smaller trees, and a town with lit windows
+  const trees = [];
+  for (const s of [1, -1]) {
+    trees.push([0, s * 28.5, 4]);
+    fir(0, -0.4, s * 28.5, 16, 4, 6);
+    spiral(0, -0.4, s * 28.5, 16, 4, 60, 0.72, [X.warm], 0.11, 0.8);
+    star(0, 15.95, s * 28.5, 0.62);
+  }
+  let seed = 2664;
+  const next = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0, left = 12; i < 90 && left; i++) {
+    const a = i * 0.618 % 1 * TAU, m = 2.6 + next() * 7, e = ARENA_HALF + m, cut = (v) => Math.sign(v) * Math.min(Math.abs(v) * 40, e);
+    const x = cut(Math.sin(a)), z = cut(Math.cos(a)), r = 1.5 + next() * 0.8, h = 6.4 + next() * 3.2;
+    if ((Math.abs(x) < 20.2 && Math.abs(z) < 20.2) || trees.some(([tx, tz, tr]) => Math.hypot(x - tx, z - tz) < r + tr + 0.5)) continue;
+    trees.push([x, z, r]); left--;
+    fir(x, 0, z, h, r, 4);
+    spiral(x, 0, z, h, r, 18, 2.4, [X.warm], 0.085, 0.5);
+  }
+  const win = mixColor(X.warm, W, 0.1);
+  for (const v of [-1, 1]) for (let k = 0; k < 9; k++) {
+    const a = (k + 1) * 0.317 * v, r = 42 + k * 7 % 11, x = Math.sin(a) * r, z = -Math.cos(a) * r, h = 9 + k * 17 % 12;
+    box(x, 0, z, 7, h, 7, X.tower);
+    box(x, h, z, 7.4, 0.35, 7.4, X.snow);
+    for (let i = 0; i < 14; i++) {
+      const c = ((i * 7 + k * 3) % 6 - 2.5) * 1.02, y = 0.95 + 2 * ((i * 5 + k) % Math.max(2, Math.floor(h / 2)));
+      if (y > h - 0.6) continue;
+      if (i % 3) box(x + c, y, z + (z > 0 ? -3.52 : 3.52), 0.5, 0.62, 0.06, win, { glow: 1 });
+      else box(x + (x > 0 ? -3.52 : 3.52), y, z + c, 0.06, 0.62, 0.5, win, { glow: 1 });
+    }
+  }
+
+  // ── Snow lying on the ground, on the crates and hanging over their edges
+  const quad = (pts, n, amount) => { for (const i of [0, 1, 2, 0, 2, 3]) tri(cover, pts[i], n, X.snow, amount[i], 0); };
+  const pads = [...BLUE_SPAWNS.map((p) => [p, 0.75]), ...RED_SPAWNS.map((p) => [p, 0.75]), ...HEALTH_SPOTS.map((p) => [p, 0.95])];
+  const lying = (x, z) => {
+    const wall = ARENA_HALF - Math.max(Math.abs(x), Math.abs(z));
+    let near = wall < 0 ? 0 : wall;
+    for (const b of ARENA_BLOCKS) if (!b.y0) near = Math.min(near, Math.hypot(Math.max(0, Math.abs(x - b.x) - b.w / 2), Math.max(0, Math.abs(z - b.z) - b.d / 2)));
+    let v = 0.42 + 0.42 * Math.max(0, 1 - near / 1.1);
+    for (const [p, r] of pads) v -= 1.6 * clamp(1.6 - Math.max(Math.abs(x - p.x), Math.abs(z - p.z)) / r * 0.8, 0, 0.8);
+    for (const p of PONDS) v = Math.min(v, 0.5 + (Math.hypot((x - p.x) / 2.55, (z - p.z) / 2.45) - 1) * 2);
+    return v;
+  };
+  const N = 64, S = 36 / N, rows = Array.from({ length: N + 1 }, (_, j) => Array.from({ length: N + 1 }, (_, i) => lying(i * S - 18, j * S - 18)));
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = i * S - 18, z = j * S - 18;
+    quad([[x, 0.012, z], [x, 0.012, z + S], [x + S, 0.012, z + S], [x + S, 0.012, z]], [0, 1, 0], [rows[j][i], rows[j + 1][i], rows[j + 1][i + 1], rows[j][i + 1]]);
+  }
+  for (const b of ARENA_BLOCKS) {
+    const top = b.y0 + b.h, big = b.w * b.d > 6.8 || b.h <= 0.5, x0 = b.x - b.w / 2, x1 = b.x + b.w / 2, z0 = b.z - b.d / 2, z1 = b.z + b.d / 2, e = 0.03, y = top + 0.03, v = big ? 0.5 : 1.4;
+    const drop = Math.min(0.34 * b.h, 0.3), edge = big ? 0.66 : 1.1;
+    quad([[x0 - e, y, z0 - e], [x0 - e, y, z1 + e], [x1 + e, y, z1 + e], [x1 + e, y, z0 - e]], [0, 1, 0], [v, v, v, v]);
+    for (const [ax, az, bx, bz, n] of [[x0 - e, z1 + e, x1 + e, z1 + e, [0, 0, 1]], [x1 + e, z0 - e, x0 - e, z0 - e, [0, 0, -1]], [x1 + e, z1 + e, x1 + e, z0 - e, [1, 0, 0]], [x0 - e, z0 - e, x0 - e, z1 + e, [-1, 0, 0]]]) {
+      quad([[ax, y - drop, az], [bx, y - drop, bz], [bx, y, bz], [ax, y, az]], n, [-0.5, -0.5, edge, edge]);
+    }
+  }
+  const G = 95;
+  for (const [ax, az, bx, bz] of [[-G, -G, G, -19], [-G, 19, G, G], [-G, -19, -19, 19], [19, -19, G, 19]]) quad([[ax, 0, az], [ax, 0, bz], [bx, 0, bz], [bx, 0, az]], [0, 1, 0], [2, 2, 2, 2]);
+  return { solid: new Float32Array(solid), cover: new Float32Array(cover), glows };
+}
+
+function snowNoise(N) {
+  const v = new Float32Array(N * N), px = new Uint8Array(N * N * 4);
+  const layer = (x, y, cells) => {
+    const u = x * cells / N, w = y * cells / N, i = Math.floor(u), j = Math.floor(w), a = smooth01(u - i), b = smooth01(w - j);
+    const g = (p, q) => gridHash(p % cells, q % cells, cells + 5);
+    return lerp(lerp(g(i, j), g(i + 1, j), a), lerp(g(i, j + 1), g(i + 1, j + 1), a), b);
+  };
+  let lo = 9, hi = -9;
+  for (let i = 0; i < N * N; i++) {
+    const x = i % N, y = Math.floor(i / N);
+    v[i] = layer(x, y, 5) + 0.5 * layer(x, y, 11) + 0.27 * layer(x, y, 23) + 0.14 * layer(x, y, 47);
+    lo = Math.min(lo, v[i]); hi = Math.max(hi, v[i]);
+  }
+  for (let i = 0; i < N * N; i++) px.fill(255 * (v[i] - lo) / (hi - lo), i * 4, i * 4 + 4);
+  return px;
+}
+
+const HIGH_GLSL = `
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif`;
+const AURORA_GLSL = `
+    uniform vec3 uHigh; uniform vec3 uLow; uniform float uTime;
+    float hash(vec2 v) { vec3 a = fract(v.xyx * vec3(.101, .102, .173)); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
+    float wave(float v, float row) { float i = floor(v), f = fract(v); f = f * f * (3. - 2. * f); return mix(hash(vec2(i, row)), hash(vec2(i + 1., row)), f); }
+    // Curtains of northern light: a bright lower hem with rays that fade upward.
+    vec3 aurora(vec3 d) {
+      float turn = atan(d.x, -d.z), h = d.y; vec3 sum = vec3(0.);
+      for (int k = 0; k < 3; k++) {
+        float n = float(k), hem = .15 + .115 * n + .05 * sin(turn * 2. + uTime * .05 + n * 2.1) + .035 * sin(turn * 5. - uTime * .07 + n * 4.);
+        float up = h - hem; if (up < -.02) continue;
+        float ray = .35 + .65 * wave(turn * (26. - 5. * n) + uTime * .16 + n * 31., n) * wave(turn * 7. - uTime * .05, n + 9.) * 1.7;
+        float veil = smoothstep(-.02, .022, up) * exp(-up * (7. - 1.4 * n)) * ray * smoothstep(3.14, 2.6, abs(turn));
+        sum += mix(vec3(.10, .92, .52), mix(vec3(.12, .55, .95), vec3(.62, .22, .95), smoothstep(.12, .42, up)), smoothstep(.02, .2, up)) * veil * (.62 - .1 * n);
+      }
+      return sum;
+    }
+    vec3 evening(vec3 d) {
+      float h = max(0., d.y);
+      vec3 c = mix(uLow, uHigh, smoothstep(-.05, .62, pow(h, .72)));
+      return c + vec3(.95, .36, .30) * .42 * pow(max(0., dot(normalize(vec3(d.x, 0., d.z)), vec3(.28, 0., -.96))), 4.) * exp(-h * 7.5);
+    }
+    vec3 screen(vec3 c) { return pow(clamp(c, 0., 1.), vec3(1. / 2.2)); }`;
+
+function initWinterGL(compile, buf) {
+  const make = (vs, fs, names) => {
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+    ["aPos", "aNormal", "aColor", "aFx"].forEach((name, i) => gl.bindAttribLocation(prog, i, name));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || "winter shader link failed");
+    const u = {};
+    for (const name of names) u[name] = gl.getUniformLocation(prog, name);
+    return { prog, u };
+  };
+  const world = make(`
+    attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor; attribute vec2 aFx;
+    uniform mat4 uProj; uniform mat4 uView;
+    varying vec3 vPos; varying vec3 vNormal; varying vec3 vColor; varying vec2 vFx; varying float vDepth;
+    void main() {
+      vec4 eye = uView * vec4(aPos, 1.0);
+      gl_Position = uProj * eye;
+      vPos = aPos; vNormal = aNormal; vColor = pow(aColor, vec3(2.2)); vFx = aFx; vDepth = -eye.z;
+    }`, HIGH_GLSL + `
+    varying vec3 vPos; varying vec3 vNormal; varying vec3 vColor; varying vec2 vFx; varying float vDepth;
+    uniform sampler2D uNoise; uniform vec3 uLight; uniform vec3 uFog; uniform vec3 uSnowColor; uniform float uOnlySnow; uniform vec3 uLamps[4];
+    float noise(vec2 p) { return texture2D(uNoise, p).r; }
+    void main() {
+      vec3 n = normalize(vNormal), w = n * n;
+      vec2 at = w.y > .5 ? vPos.xz : w.x > .5 ? vPos.zy : vPos.xy;
+      float wide = noise(at * .047), fine = noise(at * .31 + .37), snow;
+      if (uOnlySnow > .5) {
+        snow = vFx.x + (wide - .5) * 1.25 + (fine - .5) * .22;
+        if (snow < .5) discard;
+      } else snow = vFx.x > .001 ? vFx.x + (fine - .5) * .5 : 0.;
+      float white = uOnlySnow > .5 ? 1. : smoothstep(.42, .56, snow);
+      vec3 base = mix(vColor, uSnowColor, white);
+      if (uOnlySnow > .5) base *= mix(vec3(.62, .7, .86), vec3(1.), smoothstep(.5, .62, snow)) * (.88 + .24 * fine);
+      if (white > .5) n = normalize(n + vec3(noise(at * .31 + vec2(.38, .37)) - fine, 0., noise(at * .31 + vec2(.37, .38)) - fine) * 1.6);
+      vec3 light = mix(vec3(.10, .12, .25), vec3(.27, .35, .58), n.y * .5 + .5) + vec3(.34, .40, .54) * max(dot(n, uLight), 0.);
+      for (int i = 0; i < 4; i++) {
+        vec3 to = uLamps[i] - vPos; float d = dot(to, to);
+        light += vec3(1., .52, .2) * (.35 + .65 * max(0., dot(n, to) / sqrt(d))) * 1.5 / (1. + .11 * d);
+      }
+      vec3 c = base * light + vColor * vFx.y * (1. - white) * 1.35;
+      float fog = 1. - exp(-pow(vDepth * .0125, 2.));
+      gl_FragColor = vec4(pow(clamp(mix(c, uFog, fog), 0., 1.), vec3(1. / 2.2)), 1.);
+    }`, ["uProj", "uView", "uNoise", "uLight", "uFog", "uSnowColor", "uOnlySnow", "uLamps"]);
+  const sky = make(`
+    attribute vec3 aPos; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uAhead; varying vec3 vRay;
+    void main() { gl_Position = vec4(aPos.xy, 1., 1.); vRay = uAhead + aPos.x * uRight + aPos.y * uUp; }`, HIGH_GLSL + AURORA_GLSL + `
+    varying vec3 vRay;
+    void main() {
+      vec3 d = normalize(vRay), c = evening(d), cell = d * 64., i = floor(cell), f = fract(cell) - .5;
+      float seed = hash(i.xy + i.z * 17.3);
+      if (seed > .962) {
+        vec3 shift = vec3(hash(i.yz), hash(i.zx), hash(i.xy + 9.)) - .5;
+        c += vec3(.8, .9, 1.) * smoothstep(.13, .02, length(f - shift * .6)) * smoothstep(.05, .4, d.y) * (.45 + .55 * fract(seed * 91.));
+      }
+      gl_FragColor = vec4(screen(c + aurora(d)), 1.);
+    }`, ["uRight", "uUp", "uAhead", "uHigh", "uLow", "uTime"]);
+  const pond = make(`
+    attribute vec3 aPos; attribute vec3 aNormal; uniform mat4 uProj; uniform mat4 uView; varying vec3 vPos; varying vec2 vAt;
+    void main() { vPos = aPos; vAt = aNormal.xy; gl_Position = uProj * uView * vec4(aPos, 1.); }`, HIGH_GLSL + AURORA_GLSL + `
+    varying vec3 vPos; varying vec2 vAt; uniform vec3 uEye; uniform sampler2D uNoise;
+    void main() {
+      float grain = texture2D(uNoise, vPos.xz * .21).r, fine = texture2D(uNoise, vPos.xz * .9 + .3).r, round = length(vAt / vec2(2.55, 2.45));
+      vec3 look = normalize(vPos - uEye), up = normalize(vec3((fine - .5) * .03, 1., (grain - .5) * .03)), back = reflect(look, up);
+      back.y = abs(back.y);
+      float shine = pow(1. - max(0., dot(-look, up)), 3.);
+      // Dark in the middle, pale where it froze first.
+      vec3 c = mix(vec3(.012, .05, .16), vec3(.13, .34, .56), smoothstep(.15, 1., round + (grain - .5) * .5));
+      // Long cracks and the thin arcs of skates.
+      float crack = smoothstep(.016, .0, abs(texture2D(uNoise, vPos.xz * .105 + .17).r - .5)) + .6 * smoothstep(.012, .0, abs(texture2D(uNoise, vPos.zx * .16 + .61).r - .46));
+      float arc = smoothstep(.02, .0, abs(length(vAt - vec2(1.6, -2.1)) - 2.3)) + smoothstep(.018, .0, abs(length(vAt - vec2(-2.4, 1.1)) - 2.05)) + smoothstep(.016, .0, abs(length(vAt - vec2(.2, 3.7)) - 2.9));
+      c += (evening(back) * .8 + aurora(back) * 1.35) * (.16 + .84 * shine) + vec3(.6, .78, .95) * (crack * .26 + arc * .2);
+      float bank = smoothstep(.84, .9, round + (grain - .5) * .12), dust = smoothstep(.7, .9, grain) * .3;
+      c = mix(c, mix(vec3(.33, .43, .72), vec3(.56, .66, .93), smoothstep(.86, .98, round + (fine - .5) * .08)), max(bank, dust));
+      gl_FragColor = vec4(screen(c), mix(.86, 1., bank) * smoothstep(1.03, .985, round + (fine - .5) * .04));
+    }`, ["uProj", "uView", "uEye", "uNoise", "uHigh", "uLow", "uTime"]);
+  const glow = make(`
+    attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor;
+    uniform mat4 uProj; uniform mat4 uView; uniform float uTime; uniform float uTall; varying vec3 vColor; varying float vA;
+    void main() {
+      vec4 v = uView * vec4(aPos, 1.); v.z += .16;
+      gl_Position = uProj * v;
+      gl_PointSize = clamp(aNormal.x * uTall * uProj[1][1] / max(.2, -v.z), 2., 300.);
+      vColor = pow(aColor, vec3(2.2)); vA = (.72 + .28 * sin(uTime * 2.4 + aNormal.y * 6.2832)) * exp(v.z * .018) * smoothstep(.5, 1.6, -v.z);
+    }`, HIGH_GLSL + `
+    varying vec3 vColor; varying float vA;
+    void main() {
+      float d = length(gl_PointCoord - .5) * 2.; if (d > 1.) discard;
+      float f = 1. - d;
+      gl_FragColor = vec4(pow(clamp(vColor * f * f * (.42 + .75 * f * f) * vA, 0., 1.), vec3(1. / 2.2)), 1.);
+    }`, ["uProj", "uView", "uTime", "uTall"]);
+  const flakes = make(`
+    attribute vec3 aPos; attribute vec3 aNormal; uniform mat4 uProj; uniform mat4 uView; uniform vec3 uEye; uniform float uTime; uniform float uTall; varying float vA;
+    void main() {
+      vec3 room = vec3(24., 12., 24.), p = aPos * room; float kind = aNormal.x;
+      p.y -= uTime * (.62 + .55 * kind);
+      p.xz += vec2(uTime * .22, 0.) + vec2(sin(uTime * .8 + kind * 40.), cos(uTime * .63 + kind * 57.)) * .3;
+      vec3 low = uEye - room * .5;
+      p = low + mod(p - low, room);
+      vec4 v = uView * vec4(p, 1.);
+      gl_Position = uProj * v;
+      float far = length(v.xyz);
+      vA = .85 * smoothstep(.7, 2.4, far) * smoothstep(12., 7.9, far) * step(0., p.y);
+      gl_PointSize = vA > 0. ? clamp(.05 * (.6 + .8 * kind) * uTall * uProj[1][1] / max(.3, -v.z), 1.4, 14.) : 0.;
+    }`, HIGH_GLSL + `
+    varying float vA;
+    void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(.96, .98, 1., vA * smoothstep(1., .25, d)); }`, ["uProj", "uView", "uEye", "uTime", "uTall"]);
+
+  const noise = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, noise);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 128, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, snowNoise(128));
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.activeTexture(gl.TEXTURE0);
+  const built = buildWinter();
+  const mesh = (data, stride) => ({ vbo: buf(data, gl.ARRAY_BUFFER), ibo: null, count: data.length / stride });
+  const ring = [];
+  for (const p of PONDS) for (let i = 0; i < 40; i++) for (const [k, r] of [[0, 0], [i, 1.06], [i + 1, 1.06]]) {
+    const x = Math.sin(k * TAU / 40) * r * 2.55, z = Math.cos(k * TAU / 40) * r * 2.45;
+    ring.push(p.x + x, 0.022, p.z + z, x, z, 0, 1, 1, 1);
+  }
+  winterGL = {
+    world, sky, pond, glow, flakes,
+    solid: mesh(built.solid, 11), cover: mesh(built.cover, 11),
+    screen: mesh(new Float32Array([[-1, -1], [3, -1], [-1, 3]].flatMap(([x, y]) => [x, y, 0, 0, 1, 0, 1, 1, 1])), 9),
+    ponds: mesh(new Float32Array(ring), 9),
+    lights: mesh(new Float32Array(built.glows.flatMap(([x, y, z, c, r], i) => [x, y, z, r, i * 0.618 % 1, 0, ...c])), 9),
+    snow: mesh(new Float32Array(Array.from({ length: 900 }, () => [Math.random(), Math.random(), Math.random(), Math.random(), 0, 0, 1, 1, 1]).flat()), 9),
+    lamps: new Float32Array([12.2, 4.6, -12.2, -12.2, 4.6, 12.2, 12.6, 5.2, 12.6, -12.6, 5.2, -12.6]),
+    linear: (c) => c.map((v) => Math.pow(v, 2.2)),
+  };
+}
+function startWinter({ prog, u }, cam) {
+  gl.useProgram(prog);
+  curMesh = null;
+  if (u.uProj) { gl.uniformMatrix4fv(u.uProj, false, _projM); gl.uniformMatrix4fv(u.uView, false, _viewM); }
+  if (u.uEye) gl.uniform3f(u.uEye, cam.eye.x, cam.eye.y, cam.eye.z);
+  if (u.uTime) gl.uniform1f(u.uTime, winterTime());
+  if (u.uTall) gl.uniform1f(u.uTall, canvas.height);
+  if (u.uNoise) gl.uniform1i(u.uNoise, 1);
+  if (u.uHigh) { gl.uniform3fv(u.uHigh, winterGL.linear(SKY_HIGH)); gl.uniform3fv(u.uLow, winterGL.linear(SKY)); }
+  return u;
+}
+function endWinter() {
+  gl.useProgram(progInfo);
+  curMesh = null;
+}
+// The arena, the decorations, the lying snow, the sky and the ice
+function drawWinterWorld(cam) {
+  const w = winterGL, u = startWinter(w.world, cam);
+  gl.uniform3fv(u.uLight, LIGHT_WORLD);
+  gl.uniform3fv(u.uFog, w.linear(SKY));
+  gl.uniform3fv(u.uSnowColor, w.linear(mixColor(PAL.surface, PAL.c3, 0.12)));
+  gl.uniform3fv(u.uLamps, w.lamps);
+  gl.uniform1f(u.uOnlySnow, 0);
+  gl.vertexAttrib2f(3, 0, 0);
+  bindMesh(staticFill);
+  gl.drawElements(gl.TRIANGLES, staticFill.count, gl.UNSIGNED_SHORT, 0);
+  gl.enableVertexAttribArray(3);
+  for (const mesh of [w.solid, w.cover]) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
+    [[0, 3, 0], [1, 3, 12], [2, 3, 24], [3, 2, 36]].forEach(([i, n, at]) => gl.vertexAttribPointer(i, n, gl.FLOAT, false, 44, at));
+    gl.uniform1f(u.uOnlySnow, mesh === w.cover ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+  }
+  gl.disableVertexAttribArray(3);
+  const s = startWinter(w.sky, cam), m = _viewM, ty = 1 / _projM[5], tx = 1 / _projM[0];
+  gl.uniform3f(s.uRight, m[0] * tx, m[4] * tx, m[8] * tx);
+  gl.uniform3f(s.uUp, m[1] * ty, m[5] * ty, m[9] * ty);
+  gl.uniform3f(s.uAhead, -m[2], -m[6], -m[10]);
+  gl.depthMask(false);
+  bindMesh(w.screen);
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.enable(gl.POLYGON_OFFSET_FILL);
+  startWinter(w.pond, cam);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  bindMesh(w.ponds);
+  gl.drawArrays(gl.TRIANGLES, 0, w.ponds.count);
+  gl.disable(gl.BLEND);
+  gl.depthMask(true);
+  endWinter();
+}
+// Soft halos around the lights, and falling snow: drawn last, over everything
+function drawWinterAir(cam) {
+  const w = winterGL;
+  gl.enable(gl.BLEND);
+  gl.depthMask(false);
+  startWinter(w.glow, cam);
+  gl.blendFunc(gl.ONE, gl.ONE);
+  bindMesh(w.lights);
+  gl.drawArrays(gl.POINTS, 0, w.lights.count);
+  startWinter(w.flakes, cam);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  bindMesh(w.snow);
+  gl.drawArrays(gl.POINTS, 0, w.snow.count);
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+  endWinter();
+}
+
 let giantGL = null;
 // Slopes of lumpy snow that repeats without seams.
 function snowBumps(N) {
@@ -7338,7 +7869,8 @@ function render() {
   gl.useProgram(progInfo);
   setPass(_projM, _viewM, 34, 112, LIGHT_WORLD);
   gl.uniform3fv(U.uFogColor, SKY);
-  drawStaticArena();
+  drawWinterWorld(cam);
+  drawArenaOutlines();
 
   const inWorld = !orbit;
   if (inWorld) {
@@ -7349,6 +7881,7 @@ function render() {
     drawTracers();
     drawParticles();
   }
+  drawWinterAir(cam);
 
   if (inWorld && player && player.alive && cam.mode === "player") {
     const w = WEAPONS[activeWeaponKey(player)];
