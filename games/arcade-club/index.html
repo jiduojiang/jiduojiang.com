@@ -126,6 +126,65 @@
     white-space: nowrap;
   }
 
+  /* ─── Frost Giant health bar (replaces the score) ─── */
+  .hud.is-boss .hud__top, .hud.is-boss .roster__group--red { display: none; }
+  .giant-bar {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(520px, 46%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--surface);
+    font-family: var(--f-display);
+    font-weight: 700;
+  }
+  .giant-bar[hidden] { display: none; }
+  .giant-bar__face { flex: none; width: 54px; height: 54px; margin-right: -24px; z-index: 1; }
+  .giant-bar__face svg, .giant-face svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .giant-bar[data-act=roar] .giant-bar__face, .giant-bar[data-act=fall] .giant-bar__face { animation: giantShake .5s ease-in-out 2; }
+  @keyframes giantShake { 0%, 100% { rotate: 0deg; } 25% { rotate: -7deg; } 75% { rotate: 7deg; } }
+  .giant-bar__body, .giant-bar__side {
+    background: var(--giant-navy);
+    border-radius: var(--r-sm);
+    box-shadow: inset 0 0 0 1px var(--giant-line), 3px 3px 0 var(--ink);
+  }
+  .giant-bar__body { flex: 1; min-width: 0; padding: 4px 10px 8px 22px; }
+  .giant-bar__name { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; white-space: nowrap; padding-bottom: 3px; }
+  .giant-bar__name b { font-size: var(--t-md); line-height: 1.15; font-style: italic; }
+  .giant-bar__name span { font-size: var(--t-sm); color: var(--giant-text); }
+  .giant-bar__track { position: relative; height: 16px; border-radius: 5px; overflow: hidden; background: var(--giant-dark); box-shadow: 0 0 0 2px var(--giant-dark); }
+  .giant-bar__track i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); }
+  .giant-bar__track .is-lag { background: var(--giant-lag); }
+  .giant-bar__track .is-fill { background: linear-gradient(var(--giant-hi) 6%, var(--giant-mid) 36%, var(--giant-low) 92%); }
+  .giant-bar__track .is-ice { background: linear-gradient(var(--surface), var(--giant-ice) 45%, var(--c3)); box-shadow: inset 0 0 0 1.5px var(--surface); }
+  .giant-bar__track em { position: absolute; top: 0; bottom: 0; left: 33.333%; width: 3px; margin-left: -1.5px; background: var(--surface); box-shadow: 0 0 0 1.5px var(--giant-dark); }
+  .giant-bar__track em:last-child { left: 66.667%; }
+  .giant-bar.is-iced .giant-bar__name span { color: var(--giant-ice); }
+  .giant-bar[data-act=dizzy] .giant-bar__name span { color: var(--c2); }
+  .giant-bar__side { flex: none; display: grid; justify-items: center; min-width: 58px; padding: 6px 9px 7px; line-height: 1.15; }
+  .giant-bar__side small { font-size: var(--t-sm); color: var(--giant-text); }
+  .giant-bar__side b { font-size: var(--t-md); font-variant-numeric: tabular-nums; }
+  .giant-bar__side b.is-low { color: var(--c1); }
+  .giant-face { display: inline-block; width: 1.25em; height: 1.25em; }
+  .choice .giant-face { align-self: center; margin: -.2em 0; }
+  /* Signs sit low in the boss fight, so they never hide the giant */
+  .hud.is-boss .banner { justify-content: flex-end; gap: 8px; bottom: 16%; }
+  .hud.is-boss .banner__big { font-size: clamp(30px, 5vw, 54px); padding: 6px 24px 9px; }
+  .stage.is-touch .hud.is-boss .banner { bottom: 42%; }
+  @media (orientation: landscape) { .stage.is-touch .hud.is-boss .banner { bottom: 0; } }
+  .stage.is-touch .giant-bar { top: 6px; left: 8px; right: 58px; width: auto; transform: none; gap: 6px; }
+  .stage.is-touch .giant-bar__face { width: 42px; height: 42px; margin-right: -20px; }
+  .stage.is-touch .giant-bar__body { padding: 2px 8px 5px 18px; }
+  .stage.is-touch .giant-bar__name { padding-bottom: 2px; }
+  .stage.is-touch .giant-bar__name b { font-size: var(--t-base); }
+  .stage.is-touch .giant-bar__track { height: 11px; }
+  .stage.is-touch .giant-bar__side { align-self: stretch; align-content: center; min-width: 50px; padding: 0 7px; }
+  .stage.is-touch .giant-bar__side small { display: none; }
+  .card-emoji .giant-face { width: 1.2em; height: 1.2em; }
+
   /* ─── roster (top-left) ────────────────────────── */
   .roster {
     position: absolute;
@@ -1535,6 +1594,15 @@
           </div>
         </div>
 
+        <div class="giant-bar" id="giantBar" aria-label="Frost Giant health" hidden>
+          <i class="giant-bar__face" id="giantFace"></i>
+          <div class="giant-bar__body">
+            <div class="giant-bar__name"><b>Frost Giant</b><span id="giantState">100%</span></div>
+            <div class="giant-bar__track"><i class="is-lag" id="giantLag"></i><i class="is-fill" id="giantFill"></i><i class="is-ice" id="giantIce"></i><em></em><em></em></div>
+          </div>
+          <div class="giant-bar__side"><small>TIME</small><b id="giantTime">2:00</b></div>
+        </div>
+
         <div class="roster" id="roster"></div>
         <div class="killfeed" id="killfeed"></div>
 
@@ -2095,6 +2163,7 @@ function initGL() {
     ibo: null,
     count: se.length / 9,
   };
+  initGiantGL(compile, buf);
   curMesh = null;
   return true;
 }
@@ -2703,9 +2772,9 @@ for (const [key, r] of Object.entries(WEAPON_ROCKETS)) {
     radius: r.radius, life: r.life, weaponKey: key,
   });
 }
-// Hidden pseudo-weapon used by the Frost Giant's ice shards.
+// Hidden pseudo-weapon used by the Frost Giant's snowballs.
 WEAPONS.frost = Object.assign({}, WEAPONS.sniper, {
-  name: "Ice Shard", emoji: "❄️", cssColor: "var(--c3)", kind: "rocket",
+  name: "Snowball", emoji: "❄️", cssColor: "var(--c3)", kind: "rocket",
   key: "frost", category: "hidden", group: "hidden", cost: 0, desc: "",
   tracerColor: PAL.c3, flameColor: PAL.c3,
 });
@@ -3211,11 +3280,11 @@ function updateTagsDom() {
   for (const p of players) {
     const te = tagEls.get(p.id);
     if (!te) continue;
-    if (!active || !p.alive || p.isPlayer || p.id === spectateId) {
+    if (!active || !p.alive || p.isPlayer || p.boss || p.id === spectateId) {
       te.root.style.display = "none";
       continue;
     }
-    const hp = p.pos.y + 2.1 * (p.scale || 1);
+    const hp = p.pos.y + 2.1;
     const pr = projectPoint(currentVP, p.pos.x, hp, p.pos.z);
     if (!pr || pr.x < -40 || pr.x > viewW + 40 || pr.y < -20 || pr.y > viewH + 40) {
       te.root.style.display = "none";
@@ -3223,7 +3292,7 @@ function updateTagsDom() {
     }
     // Hide when a wall/block sits between the camera and the character.
     const ex = currentCam.eye.x, ey = currentCam.eye.y, ez = currentCam.eye.z;
-    const tx = p.pos.x, ty = p.pos.y + 1.5 * (p.scale || 1), tz = p.pos.z;
+    const tx = p.pos.x, ty = p.pos.y + 1.5, tz = p.pos.z;
     const ddx = tx - ex, ddy = ty - ey, ddz = tz - ez;
     const dl = Math.hypot(ddx, ddy, ddz) || 1;
     const wh = rayWorld(ex, ey, ez, ddx / dl, ddy / dl, ddz / dl, dl, false);
@@ -3405,6 +3474,8 @@ function updateHudLive(dt) {
   const secs = Math.ceil(t);
   hudTimer.textContent = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
   hudTimer.classList.toggle("is-low", t <= 10 && state === "playing");
+
+  updateGiantBar(dt);
 
   // health
   const hp = Math.max(0, Math.ceil(player.hp));
@@ -3743,17 +3814,27 @@ function makeBot(name, team) {
 function makeBoss() {
   const b = makeBot("Frost Giant", "red");
   b.boss = true;
-  b.scale = 1.85;
-  b.radius = 0.8;
-  b.height = BODY_HEIGHT * b.scale;
-  b.maxHp = 3000;
-  b.hp = b.maxHp;
+  b.radius = 0.85;
+  b.height = 4.4;
+  b.maxHp = 2600;
   b.weapon = "frost";
   b.mag = 1;
-  b.fireTimer = 1.0;
-  b.bossSlam = 0;
-  b.bossIceT = 2.0;
+  b.fig = makeGiantFigure();
+  resetBoss(b);
   return b;
+}
+function resetBoss(b) {
+  b.hp = b.maxHp;
+  b.stage = 0;          // 0, then 1 and 2 after each roar
+  b.shell = 0; b.shellMax = 220;
+  b.bossSlam = 0; b.bossIceT = 1.6;
+  b.actSerial = 0;
+  b.roarNext = false;
+  setBossAct(b, "walk");
+}
+function setBossAct(b, act) {
+  b.act = act; b.actT = 0; b.throwsLeft = act === "throw" ? GIANT_THROWS.length : 0; b.slammed = false;
+  b.actSerial++;
 }
 function resetAmmoForRound(p) {
   p.ammo = {};
@@ -3770,16 +3851,13 @@ function resetAmmoForRound(p) {
   p.grenades = MAX_GRENADES;
 }
 function eyePos(p) {
-  const sc = p.scale || 1;
-  return { x: p.pos.x, y: p.pos.y + (p.isPlayer ? EYE_H : 1.5 * sc), z: p.pos.z };
+  return { x: p.pos.x, y: p.pos.y + (p.isPlayer ? EYE_H : p.boss ? GIANT_EYE_Y : 1.5), z: p.pos.z };
 }
 function bodyBox(p) {
-  const sc = p.scale || 1;
-  return { minX: p.pos.x - 0.38 * sc, maxX: p.pos.x + 0.38 * sc, minY: p.pos.y, maxY: p.pos.y + 1.24 * sc, minZ: p.pos.z - 0.38 * sc, maxZ: p.pos.z + 0.38 * sc };
+  return { minX: p.pos.x - 0.38, maxX: p.pos.x + 0.38, minY: p.pos.y, maxY: p.pos.y + 1.24, minZ: p.pos.z - 0.38, maxZ: p.pos.z + 0.38 };
 }
 function headBox(p) {
-  const sc = p.scale || 1;
-  return { minX: p.pos.x - 0.26 * sc, maxX: p.pos.x + 0.26 * sc, minY: p.pos.y + 1.24 * sc, maxY: p.pos.y + 1.76 * sc, minZ: p.pos.z - 0.26 * sc, maxZ: p.pos.z + 0.26 * sc };
+  return { minX: p.pos.x - 0.26, maxX: p.pos.x + 0.26, minY: p.pos.y + 1.24, maxY: p.pos.y + 1.76, minZ: p.pos.z - 0.26, maxZ: p.pos.z + 0.26 };
 }
 function aimDir(yaw, pitch, spread) {
   const b = camBasis(yaw, pitch);
@@ -3803,6 +3881,14 @@ function raycastShoot(ox, oy, oz, dx, dy, dz, maxDist, shooter) {
   };
   for (const p of players) {
     if (!p.alive || p === shooter || p.team === shooter.team) continue;
+    if (p.boss) {
+      const g = rayGiant(p, ox, oy, oz, dx, dy, dz, bestT);
+      if (g) {
+        bestT = g.t;
+        result = { type: g.crit ? "head" : "body", t: g.t, target: p, hit: { x: ox + dx * g.t, y: oy + dy * g.t, z: oz + dz * g.t } };
+      }
+      continue;
+    }
     const hb = headBox(p), bb = bodyBox(p);
     const th = rayAABB(ox, oy, oz, dx, dy, dz, hb.minX, hb.minY, hb.minZ, hb.maxX, hb.maxY, hb.maxZ, bestT);
     if (th >= 0 && th < bestT) {
@@ -3829,7 +3915,7 @@ function touchAssistDir(p, ex, ey, ez, spread, w) {
   let best = null, bestDot = 0.965;
   for (const q of players) {
     if (!q.alive || q.team === p.team) continue;
-    const dx = q.pos.x - ex, dy = (q.pos.y + 1.05) - ey, dz = q.pos.z - ez;
+    const dx = q.pos.x - ex, dy = (q.pos.y + (q.boss ? 2.4 : 1.05)) - ey, dz = q.pos.z - ez;
     const d = Math.hypot(dx, dy, dz);
     if (d > 45 || d < 0.01) continue;
     const dot = (dx * b.f.x + dy * b.f.y + dz * b.f.z) / d;
@@ -4201,6 +4287,11 @@ function updateRockets(dt) {
     let hitTarget = null;
     for (const p of players) {
       if (!p.alive || !r.owner || p.team === r.owner.team) continue;
+      if (p.boss) {
+        const g = rayGiant(p, ox, oy, oz, ux, uy, uz, hitT);
+        if (g) { hitT = g.t; hitTarget = p; hitSomething = true; }
+        continue;
+      }
       const hb = headBox(p), bb = bodyBox(p);
       const th = rayAABB(ox, oy, oz, ux, uy, uz, hb.minX, hb.minY, hb.minZ, hb.maxX, hb.maxY, hb.maxZ, hitT);
       if (th >= 0 && th < hitT) { hitT = th; hitTarget = p; hitSomething = true; }
@@ -4210,7 +4301,7 @@ function updateRockets(dt) {
     r.trailT -= dt;
     if (r.trailT <= 0) {
       r.trailT = 0.02;
-      const cols = r.kind === "frost" ? [PAL.c3, PAL.c6, PAL.surface] : r.kind === "gl" ? [PAL.c4, PAL.surface] : [PAL.c2, PAL.c6];
+      const cols = r.kind === "frost" ? GC.snow : r.kind === "gl" ? [PAL.c4, PAL.surface] : [PAL.c2, PAL.c6];
       spawnParticles(ox, oy, oz, 1, [pick(cols)], 0.2, 0.8, 0.1, 0.17, 0.24, 0.4, 0, 0.4);
     }
     if (hitSomething) {
@@ -4239,8 +4330,7 @@ function drawRockets() {
       drawBox(r.x, r.y, r.z, 0.28, 0.28, 0.28, PAL.c4, r.age * 11, 0.4, 0, { outline: true });
       drawBox(r.x, r.y, r.z, 0.31, 0.09, 0.31, PAL.c2, r.age * 11, 0.4, 0, { outline: true });
     } else if (r.kind === "frost") {
-      drawBox(r.x, r.y, r.z, 0.34, 0.34, 0.34, PAL.c3, r.age * 14, 0.5, 0, { outline: true, unlit: true });
-      drawBox(r.x, r.y, r.z, 0.2, 0.44, 0.2, PAL.surface, r.age * 14, 0.5, 0.6, { outline: true, unlit: true });
+      continue; // snowballs are drawn with the giant
     } else {
       const sp = Math.hypot(r.vx, r.vy, r.vz) || 1;
       const dx = r.vx / sp, dy = r.vy / sp, dz = r.vz / sp;
@@ -4255,7 +4345,7 @@ function explodeAt(x, y, z, owner, directTarget, kind) {
   const R = def.radius;
   const palette = kind === "grenade" ? [PAL.c4, PAL.c2, PAL.c6, PAL.surface]
     : kind === "gl" ? [PAL.c4, PAL.c2, PAL.c1, PAL.surface]
-    : kind === "frost" ? [PAL.c3, PAL.c6, PAL.surface, PAL.c2]
+    : kind === "frost" ? GC.snow
     : [PAL.c1, PAL.c2, PAL.c6, PAL.surface];
   spawnParticles(x, y, z, 26, palette, 4, 11, 0.14, 0.3, 0.45, 0.85, 15, 0.55);
   spawnParticles(x, y, z, 8, [PAL.ink, PAL.soft], 1, 3, 0.12, 0.22, 0.6, 1.0, -1.5, 0.9);
@@ -4273,7 +4363,8 @@ function explodeAt(x, y, z, owner, directTarget, kind) {
     if (!p.alive) continue;
     const dx = p.pos.x - x, dz = p.pos.z - z;
     const dh = Math.hypot(dx, dz);
-    const d = Math.hypot(dh, (p.pos.y + 0.95) - y);
+    const midY = p.boss ? clamp(y, p.pos.y + 0.6, p.pos.y + 4.2) : p.pos.y + 0.95;
+    const d = Math.hypot(p.boss ? Math.max(0, dh - 1) : dh, midY - y);
     if (d > R + 0.4) continue;
     const nx = dh > 0.001 ? dx / dh : 0, nz = dh > 0.001 ? dz / dh : 1;
     const factor = clamp(1 - d / R, 0, 1);
@@ -4287,7 +4378,7 @@ function explodeAt(x, y, z, owner, directTarget, kind) {
       continue;
     }
     if (ownerTeam && p.team === ownerTeam) continue;
-    const lx = p.pos.x - x, ly = (p.pos.y + 1.0) - y, lz = p.pos.z - z;
+    const lx = p.pos.x - x, ly = (p.boss ? midY : p.pos.y + 1.0) - y, lz = p.pos.z - z;
     const ll = Math.hypot(lx, ly, lz) || 1;
     const block = rayWorld(x, y + 0.2, z, lx / ll, ly / ll, lz / ll, ll, false);
     if (block && block.t < ll - 0.35) continue;
@@ -4295,7 +4386,7 @@ function explodeAt(x, y, z, owner, directTarget, kind) {
     if (p === directTarget && def.direct > 0) dmg = def.direct;
     else dmg = def.splashMax * Math.pow(Math.max(0, 1 - d / R), 0.85);
     if (dmg >= 8) {
-      if (applyDamage(p, dmg, owner, false, { x: p.pos.x, y: p.pos.y + 1.0, z: p.pos.z }, def.weaponKey)) {
+      if (applyDamage(p, dmg, owner, false, { x: p.pos.x, y: p.boss ? midY : p.pos.y + 1.0, z: p.pos.z }, def.weaponKey)) {
         if (owner && owner.isPlayer) playerHit = true;
       }
     }
@@ -4329,7 +4420,8 @@ function applyDamage(target, raw, attacker, isHead, hitPoint, weaponKey) {
   const mul = attacker && attacker.damageMul != null ? attacker.damageMul : 1;
   const modeMul = settings.mode === "oneshot" ? 2.2 : 1;
   const dmg = Math.max(1, Math.round(raw * mul * modeMul));
-  target.hp = Math.max(0, target.hp - dmg);
+  if (target.boss) hurtBoss(target, dmg);
+  else target.hp = Math.max(0, target.hp - dmg);
   target.hitFlash = 0.22;
   if (!target.isPlayer) {
     target.ai.alertTimer = 3.5;
@@ -4352,6 +4444,24 @@ function applyDamage(target, raw, attacker, isHead, hitPoint, weaponKey) {
   return true;
 }
 
+// The ice shell soaks up hits. Every third of its health the giant stops to roar.
+function hurtBoss(b, dmg) {
+  if (b.shell > 0) {
+    b.shell = Math.max(0, b.shell - dmg);
+    if (b.shell === 0) {
+      snowBurst(b, 2, 46, 8);
+      sfxExplosion(4);
+      setBossAct(b, "dizzy");
+    }
+    return;
+  }
+  const floor = b.stage < 2 ? b.maxHp * (2 - b.stage) / 3 : 0;
+  b.hp = Math.max(floor, b.hp - dmg);
+  if (floor && b.hp <= floor) { b.stage++; b.roarNext = true; }
+}
+function snowBurst(b, y, count, speed) {
+  spawnParticles(b.pos.x, b.pos.y + y, b.pos.z, count, GC.snow.concat([GC.cyan]), speed * .4, speed, 0.12, 0.34, 0.5, 1.0, 13, 0.6);
+}
 function killCharacter(target, attacker, isHead, weaponKey) {
   if (!target.alive) return;
   target.alive = false;
@@ -4371,8 +4481,9 @@ function killCharacter(target, attacker, isHead, weaponKey) {
     }
   }
   addKillFeed(killer, target, weaponKey, isHead);
+  if (target.boss) setBossAct(target, "fall");
   const tcol = target.team === "blue" ? PAL.c3 : PAL.c1;
-  spawnParticles(target.pos.x, target.pos.y + 0.95, target.pos.z, 22, [tcol, tcol, PAL.c2, PAL.surface, PAL.c5], 3.2, 8.5, 0.1, 0.26, 0.55, 1.0, 15, 0.6);
+  if (!target.boss) spawnParticles(target.pos.x, target.pos.y + 0.95, target.pos.z, 22, [tcol, tcol, PAL.c2, PAL.surface, PAL.c5], 3.2, 8.5, 0.1, 0.26, 0.55, 1.0, 15, 0.6);
   if (target.isPlayer) onPlayerDied(killer, weaponKey);
   if (state === "playing" && !scoreboard.hidden) renderScoreboard();
 }
@@ -4616,7 +4727,61 @@ function updateBot(bot, dt) {
 // ─────────────────────────────────────────────────────────────
 //  Frost Giant boss AI
 // ─────────────────────────────────────────────────────────────
+// One step of the move it is busy with: throw, stomp, roar or dizzy.
+function bossActStep(b, target, dt) {
+  const t = b.actT;
+  const done = { throw: GIANT_THROW_TIME, stomp: GIANT_STOMP_TIME, roar: GIANT_ROAR_TIME, dizzy: GIANT_DIZZY_TIME }[b.act] || 0;
+  if (target && (b.act === "throw" || (b.act === "stomp" && t < GIANT_STOMP_WIND))) {
+    b.yaw = angleTo(b.yaw, Math.atan2(b.pos.x - target.pos.x, b.pos.z - target.pos.z), 2.6 * dt);
+  }
+  if (b.act === "throw" && b.throwsLeft > 0) {
+    const n = GIANT_THROWS.length - b.throwsLeft;
+    if (t >= GIANT_THROW_WIND + GIANT_THROWS[n]) {
+      b.throwsLeft--;
+      if (target) throwSnowball(b, target, n % 2 ? -1 : 1);
+    }
+  } else if (b.act === "stomp" && !b.slammed && t >= GIANT_STOMP_WIND) {
+    b.slammed = true;
+    b.bossSlam = 3.2;
+    groundSlam(b, 34);
+  } else if (b.act === "roar") {
+    if (!b.shell && !b.slammed && t >= GIANT_ROAR_OPEN) { b.shell = b.shellMax; sfxExplosion(6); }
+    if (!b.slammed && t >= GIANT_ROAR_SLAM) { b.slammed = true; groundSlam(b, 16); }
+  }
+  if (t >= done) {
+    if (b.act === "throw") b.bossIceT = rnd(0.5, 1.1);
+    setBossAct(b, "walk");
+  }
+}
+function throwSnowball(b, target, side) {
+  const s = Math.sin(b.yaw), c = Math.cos(b.yaw), def = ROCKET_KINDS.frost;
+  const x = b.pos.x + c * side * 0.8 - s * 1.5, y = b.pos.y + 3.1, z = b.pos.z - s * side * 0.8 - c * 1.5;
+  const wide = b.stage > 0 ? [-0.16, 0, 0.16] : [0];
+  const dx = target.pos.x - x, dy = target.pos.y + 0.9 - y, dz = target.pos.z - z;
+  const drop = def.gravity * Math.hypot(dx, dz) / def.speed / 2 / def.speed;
+  for (const a of wide) {
+    const ca = Math.cos(a), sa = Math.sin(a), l = Math.hypot(dx, dy, dz) || 1;
+    const dir = { x: (dx * ca - dz * sa) / l, y: dy / l + drop, z: (dx * sa + dz * ca) / l };
+    spawnRocket(x, y, z, dir, b, "frost");
+  }
+  sfxShoot("gl", 0);
+}
+// A ring of snow. Jump and it goes under you!
+function groundSlam(b, dmg) {
+  spawnParticles(b.pos.x, b.pos.y + 0.3, b.pos.z, 40, GC.snow, 5, 13, 0.15, 0.36, 0.5, 0.9, 14, 0.45);
+  if (player) addShake(clamp(1 - dist2D(player.pos, b.pos) / 14, 0.2, 1) * 0.85);
+  sfxExplosion(0);
+  for (const p of players) {
+    if (!p.alive || p.team === b.team) continue;
+    const d = dist2D(p.pos, b.pos);
+    if (d > 4.8 || p.pos.y > b.pos.y + 0.5) continue;
+    const kx = (p.pos.x - b.pos.x) / (d || 1), kz = (p.pos.z - b.pos.z) / (d || 1);
+    p.vel.x += kx * 9; p.vel.z += kz * 9; p.vel.y += 4.5; p.onGround = false;
+    applyDamage(p, dmg, b, false, { x: p.pos.x, y: p.pos.y + 1, z: p.pos.z }, "frost");
+  }
+}
 function updateBoss(b, dt) {
+  b.actT += dt;
   b.hitFlash = Math.max(0, b.hitFlash - dt);
   b.muzzleFlash = Math.max(0, b.muzzleFlash - dt);
   b.recoilAnim = Math.max(0, b.recoilAnim - dt * 5);
@@ -4632,7 +4797,10 @@ function updateBoss(b, dt) {
     if (d < bd) { bd = d; target = p; }
   }
   let wishX = 0, wishZ = 0, speed = 2.9, wantJump = false;
-  if (target) {
+  if (b.roarNext && b.act !== "roar") { b.roarNext = false; setBossAct(b, "roar"); }
+  if (b.act !== "walk") {
+    bossActStep(b, target, dt);
+  } else if (target) {
     const dx = target.pos.x - b.pos.x, dz = target.pos.z - b.pos.z;
     const dist = Math.hypot(dx, dz) || 0.001;
     const dirX = dx / dist, dirZ = dz / dist;
@@ -4685,47 +4853,13 @@ function updateBoss(b, dt) {
       speed *= 0.55;
     }
 
-    // Volley of ice shards
-    if (b.bossIceT <= 0 && hasLOS(eye.x, eye.y, eye.z, target.pos.x, target.pos.y + 1.1, target.pos.z)) {
-      b.bossIceT = rnd(1.7, 2.4);
-      const count = b.hp < b.maxHp * 0.5 ? 5 : 3;
-      const baseDir = aimDir(b.yaw, b.pitch, 0);
-      for (let i = 0; i < count; i++) {
-        const ang = (i - (count - 1) / 2) * 0.09;
-        const c = Math.cos(ang), sn = Math.sin(ang);
-        const dir = { x: baseDir.x * c - baseDir.z * sn, y: baseDir.y + 0.04, z: baseDir.x * sn + baseDir.z * c };
-        const l = Math.hypot(dir.x, dir.y, dir.z) || 1;
-        spawnRocket(
-          eye.x + dir.x / l * 1.0,
-          eye.y + dir.y / l * 1.0,
-          eye.z + dir.z / l * 1.0,
-          { x: dir.x / l, y: dir.y / l, z: dir.z / l },
-          b, "frost"
-        );
-      }
-      b.muzzleFlash = 0.12;
-      b.recoilAnim = 1;
-      sfxShoot("sniper", 0);
-    }
-    // Ground slam when you get close
-    if (dist < 4.4 && b.bossSlam <= 0) {
-      b.bossSlam = 3.2;
-      spawnParticles(b.pos.x, 0.3, b.pos.z, 30, [PAL.c3, PAL.c6, PAL.surface, PAL.c2], 4, 12, 0.15, 0.32, 0.5, 0.9, 14, 0.6);
-      if (player) addShake(clamp(1 - dist2D(player.pos, b.pos) / 14, 0.2, 1) * 0.85);
-      sfxExplosion(0);
-      for (const p of players) {
-        if (!p.alive || p.team === b.team) continue;
-        const d = dist2D(p.pos, b.pos);
-        if (d > 4.8) continue;
-        const kx = (p.pos.x - b.pos.x) / (d || 1), kz = (p.pos.z - b.pos.z) / (d || 1);
-        p.vel.x += kx * 9; p.vel.z += kz * 9; p.vel.y += 4.5; p.onGround = false;
-        applyDamage(p, 34, b, false, { x: p.pos.x, y: p.pos.y + 1, z: p.pos.z }, "frost");
-      }
-    }
+    // Snowballs from far away, a big stomp when you get close
+    if (dist < 4.4 && b.bossSlam <= 0) setBossAct(b, "stomp");
+    else if (b.bossIceT <= 0 && hasLOS(eye.x, eye.y, eye.z, target.pos.x, target.pos.y + 1.1, target.pos.z)) setBossAct(b, "throw");
   }
   // Frosty aura
   if (particles.length < 280 && Math.random() < dt * 9) {
-    spawnParticles(b.pos.x + rnd(-0.9, 0.9), rnd(0.6, 3.4), b.pos.z + rnd(-0.9, 0.9), 1, [PAL.c3, PAL.surface, PAL.c6], 0.1, 0.7, 0.07, 0.16, 0.5, 0.95, -0.4, 0.25);
+    spawnParticles(b.pos.x + rnd(-0.9, 0.9), rnd(0.6, 3.4), b.pos.z + rnd(-0.9, 0.9), 1, GC.snow, 0.1, 0.7, 0.05, 0.12, 0.5, 0.95, -0.4, 0.25);
   }
   stepBody(b, wishX, wishZ, speed, wantJump, dt);
   const actualSpeed = Math.hypot(b.pos.x - ai.lastX, b.pos.z - ai.lastZ) / Math.max(dt, 0.0001);
@@ -5314,7 +5448,7 @@ function switchHubTab(tab) {
 function renderModes() {
   modePick.innerHTML = ARCADE_MODES.map((m) =>
     '<button class="choice' + (settings.mode === m.id ? " is-active" : "") + '" data-mode="' + m.id + '" type="button" title="' + m.sub + '">' +
-      m.emoji + " " + m.name + "</button>"
+      (m.id === "frost" ? '<i class="giant-face">' + GIANT_FACE + "</i>" : m.emoji) + " " + m.name + "</button>"
   ).join("");
 }
 function renderSizes() {
@@ -5565,7 +5699,10 @@ function startRound(roundNo) {
       p.weapon = "frost";
       p.mag = 1;
       p.reloadTimer = 0; p.fireTimer = 1.0;
-      p.bossSlam = 0; p.bossIceT = 2.0;
+      // It lands on the tall block in the middle, where everyone can see it.
+      p.pos.x = 0; p.pos.z = 0; p.pos.y = 2.2;
+      p.fig = makeGiantFigure();
+      resetBoss(p);
       p.ai = makeBotAI();
       p.ai.lastX = p.pos.x; p.ai.lastZ = p.pos.z;
     } else {
@@ -5695,7 +5832,7 @@ function endRound(winner, reason) {
   const need = match.winRounds || WIN_ROUNDS;
   if (match.scoreBlue >= need || match.scoreRed >= need) {
     match.over = true;
-    roundOverTimer = 2.7;
+    roundOverTimer = settings.mode === "frost" ? 3.4 : 2.7;
     match.nextRound = match.round;
   } else {
     match.over = false;
@@ -5761,14 +5898,15 @@ function finishMatch() {
   const st = match.stats;
   const acc = st.shots > 0 ? Math.round(st.hits / st.shots * 100) : 0;
   const frost = settings.mode === "frost";
-  endEmoji.textContent = won ? (frost ? "🧊" : "🏆") : "😤";
+  if (frost) endEmoji.innerHTML = '<i class="giant-face">' + GIANT_FACE + "</i>";
+  else endEmoji.textContent = won ? "🏆" : "😤";
   endTitle.textContent = won ? (frost ? "Giant Slayer!" : "Victory!") : "Defeat!";
   if (won) {
     endSub.textContent = frost
       ? "You smashed the ❄️ Frost Giant!"
       : "You won " + match.scoreBlue + " rounds to " + match.scoreRed + "!";
   } else {
-    endSub.textContent = "The rivals won " + match.scoreRed + " rounds to " + match.scoreBlue + ". Rematch?";
+    endSub.textContent = frost ? "The Frost Giant is still standing. Try again?" : "The rivals won " + match.scoreRed + " rounds to " + match.scoreBlue + ". Rematch?";
   }
   endStats.innerHTML =
     '<div class="stat-tile"><div class="stat-tile__val">' + match.scoreBlue + " — " + match.scoreRed + '</div><div class="stat-tile__lbl">ROUNDS</div></div>' +
@@ -5981,6 +6119,12 @@ function updateActive(dt) {
     updatePlayer(dt);
     for (const p of players) {
       if (p.isPlayer) continue;
+      if (p.boss) {
+        const before = p.actT;
+        p.actT += dt;
+        if (p.alive && p.act !== "cheer") setBossAct(p, "cheer");
+        if (p.act === "fall" && before < GIANT_FALL_TIME && p.actT >= GIANT_FALL_TIME) { snowBurst(p, 1, 60, 9); sfxExplosion(0); addShake(0.8); }
+      }
       p.hitFlash = Math.max(0, p.hitFlash - dt);
       p.muzzleFlash = Math.max(0, p.muzzleFlash - dt);
       p.recoilAnim = Math.max(0, p.recoilAnim - dt * 5);
@@ -6056,6 +6200,797 @@ function gameplayCamera() {
 }
 
 // ─────────────────────────────────────────────────────────────
+//  Frost Giant: a big snow monster with an ice crown, a red scarf
+//  and a pink crystal on its back. 1 unit = 1 metre, 4.6 m tall.
+// ─────────────────────────────────────────────────────────────
+const GIANT_EYE_Y = 3.6;
+const GIANT_ROAR_OPEN = 0.45, GIANT_ROAR_SLAM = 0.95, GIANT_ROAR_TIME = 2.3;
+const GIANT_DIZZY_TIME = 3, GIANT_FALL_TIME = 2.3, GIANT_ENTER = 1.75;
+const GIANT_THROW_WIND = 0.85, GIANT_THROW_TIME = GIANT_THROW_WIND + 1.1;
+const GIANT_THROWS = [0, 0.26, 0.52];
+const GIANT_STOMP_WIND = 0.7, GIANT_STOMP_TIME = GIANT_STOMP_WIND + 0.95;
+
+// Every giant color is mixed from the site's crayons.
+const mulColor = (a, b) => [a[0] * b[0], a[1] * b[1], a[2] * b[2]];
+const shadeColor = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const glowColor = (a, b, k) => a.map((v, i) => Math.min(1, v + b[i] * k));
+const GC = (() => {
+  const blue = mixColor(mulColor(PAL.c3, PAL.c3), PAL.c5, 0.05);
+  const cyan = glowColor(PAL.c3, PAL.c4, 0.22);
+  const navy = mixColor(shadeColor(mulColor(mulColor(PAL.c3, PAL.c3), PAL.c5), 0.46), PAL.c3, 0.09);
+  const red = mulColor(PAL.c1, PAL.c6);
+  const violet = shadeColor(mulColor(PAL.c5, PAL.c5), 0.88);
+  const pink = mixColor(mulColor(PAL.c6, mulColor(PAL.c6, PAL.c6)), PAL.c5, 0.2);
+  const W = PAL.surface;
+  return {
+    blue, cyan, navy, red, pink,
+    deep: shadeColor(navy, 0.55),
+    snow: [W, mixColor(W, PAL.c3, 0.24), shadeColor(mixColor(PAL.c3, PAL.c5, 0.24), 0.95)],
+    ice: [blue, mixColor(cyan, W, 0.1), mixColor(cyan, W, 0.9)],
+    iceUp: [mixColor(cyan, W, 0.1), blue, shadeColor(blue, 0.6)],
+    dark: [navy, shadeColor(navy, 0.66), shadeColor(navy, 0.4)],
+    scarf: [mixColor(red, PAL.c6, 0.18), red, shadeColor(mulColor(PAL.c1, red), 0.72)],
+    stripe: [W, PAL.bg, shadeColor(mixColor(PAL.bg, PAL.c2, 0.3), 0.88)],
+    cheek: [mixColor(W, PAL.c6, 0.2), mixColor(W, PAL.c6, 0.55), mixColor(PAL.c5, W, 0.35)],
+    nose: [mixColor(W, PAL.c3, 0.12), mixColor(W, PAL.c3, 0.48), mixColor(PAL.c3, PAL.c5, 0.25)],
+    fang: [W, mixColor(W, PAL.c3, 0.2), mixColor(W, PAL.c3, 0.6)],
+    tooth: [mixColor(cyan, W, 0.25), mixColor(W, cyan, 0.14), W],
+    eye: [glowColor(cyan, PAL.c4, 0.08), glowColor(PAL.c3, PAL.c4, 0.08), mixColor(PAL.c3, blue, 0.5)],
+    white: [W, W, W],
+    socket: [shadeColor(blue, 0.66), shadeColor(blue, 0.42), shadeColor(blue, 0.26)],
+    gem: [violet, pink, mixColor(W, PAL.c6, 0.26)],
+    band: [mixColor(cyan, W, 0.35), blue, shadeColor(blue, 0.7)],
+    crown: [blue, mixColor(cyan, PAL.c3, 0.4), mixColor(cyan, W, 0.92)],
+    shell: [mixColor(W, cyan, 0.2), mixColor(cyan, W, 0.3), PAL.c3],
+    shellTip: [blue, mixColor(cyan, W, 0.2), W],
+  };
+})();
+const cssColor = (c) => "rgb(" + c.map((v) => Math.round(clamp(v, 0, 1) * 255)).join(",") + ")";
+
+// Name, parent, rest position.
+const GIANT_BONES = [
+  ["hips", "", 0, 1.28, 0], ["chest", "hips", 0, .34, 0], ["head", "chest", 0, 1.66, -.1], ["jaw", "head", 0, .2, -.18],
+  ["eyeL", "head", -.33, .72, -.745], ["eyeR", "head", .33, .72, -.745], ["browL", "head", -.35, .97, -.74], ["browR", "head", .35, .97, -.74],
+  ["padL", "chest", -1.2, 1.32, 0], ["padR", "chest", 1.2, 1.32, 0],
+  ["armL", "chest", -1.2, 1.3, 0], ["foreL", "chest", -1.36, .5, 0], ["handL", "chest", -1.4, -.2, -.05], ["fistL", "handL", 0, -.3, -.12],
+  ["armR", "chest", 1.2, 1.3, 0], ["foreR", "chest", 1.36, .5, 0], ["handR", "chest", 1.4, -.2, -.05], ["fistR", "handR", 0, -.3, -.12],
+  ["legL", "", -.52, 1.2, 0], ["footL", "", -.52, 0, 0], ["legR", "", .52, 1.2, 0], ["footR", "", .52, 0, 0],
+  ["crystal", "chest", 0, .62, .74], ["crown", "head", .16, 1.24, .02], ["tail", "chest", -.44, 1.42, -.86], ["tip", "tail", 0, -.52, 0],
+];
+
+// ── tiny vector helpers ──
+const v3sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const v3add = (a, b, k) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const v3dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const v3cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const v3norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const m3apply = (m, v) => [
+  m[0] * v[0] + m[3] * v[1] + m[6] * v[2],
+  m[1] * v[0] + m[4] * v[1] + m[7] * v[2],
+  m[2] * v[0] + m[5] * v[1] + m[8] * v[2],
+];
+const smooth01 = (t) => t * t * (3 - 2 * t);
+function gridHash(x, y, z) {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+function lumpNoise(x, y, z) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  const u = smooth01(x - ix), v = smooth01(y - iy), w = smooth01(z - iz);
+  const g = (a, b, c) => gridHash(ix + a, iy + b, iz + c);
+  return lerp(
+    lerp(lerp(g(0, 0, 0), g(1, 0, 0), u), lerp(g(0, 1, 0), g(1, 1, 0), u), v),
+    lerp(lerp(g(0, 0, 1), g(1, 0, 1), u), lerp(g(0, 1, 1), g(1, 1, 1), u), v), w);
+}
+
+// Collects snow lumps, ice prisms and cut gems, one bone at a time.
+// Vertex: position 3, normal 3, linear color 3, glow, ice (0 = snow, 1 = ice).
+function makeGiantBuilder(boneCount) {
+  const verts = [];
+  const lists = Array.from({ length: boneCount }, () => []);
+  let bone = 0;
+  const lin = (c) => c.map((v) => Math.pow(clamp(v, 0, 1), 2.2));
+  const mixer = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  const vert = (p, n, c, glow, ice) => verts.push(p[0], p[1], p[2], n[0], n[1], n[2], c[0], c[1], c[2], glow, ice) / 11 - 1;
+  function placer(o) {
+    const m = mat3Mul(mat3Mul(mat3Euler(0, o.rx || 0, 0), mat3Euler(o.ry || 0, 0, 0)), mat3Euler(0, 0, o.rz || 0));
+    const at = [o.x || 0, o.y || 0, o.z || 0];
+    return { m, put: (p) => v3add(m3apply(m, p), at, 1) };
+  }
+  function flat(pts, cols, glow) {
+    const n = v3norm(v3cross(v3sub(pts[1], pts[0]), v3sub(pts[2], pts[0])));
+    const ids = pts.map((p, i) => vert(p, n, cols[i] || cols[0], glow, 1));
+    for (let i = 2; i < ids.length; i++) lists[bone].push(ids[0], ids[i - 1], ids[i]);
+  }
+  // Rounded, slightly bumpy lump of snow.
+  function lump(w, h, d, o) {
+    const r = o.r || .2, rough = o.rough == null ? .03 : o.rough, scale = o.scale || 2.1;
+    const k = o.k || (r > .34 ? 3 : 2), cuts = o.flat || 3, low = o.low || 0, taper = o.taper || 0, glow = o.glow || 0;
+    const [top, mid, dark] = (o.tint || GC.snow).map(lin);
+    const half = [w / 2, h / 2, d / 2];
+    const R = Math.min(r, half[0] * .98, half[1] * .98, half[2] * .98);
+    const core = half.map((v) => v - R);
+    const T = placer(o);
+    const seed = (o.x || 0) * 3.1 + (o.y || 0) * 1.7 + (o.z || 0) * 2.3 + w;
+    const steps = (ax) => {
+      const out = [];
+      for (let i = k; i > 0; i--) out.push([-core[ax], -Math.tan(i / k * Math.PI / 4)]);
+      for (let i = 0; i <= cuts; i++) out.push([core[ax] * (2 * i / cuts - 1), 0]);
+      for (let i = 1; i <= k; i++) out.push([core[ax], Math.tan(i / k * Math.PI / 4)]);
+      return out;
+    };
+    for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) {
+      const a1 = (ax + 1) % 3, a2 = (ax + 2) % 3, g1 = steps(a1), g2 = steps(a2), rows = [];
+      for (const [p1, n1] of g1) {
+        const row = [];
+        for (const [p2, n2] of g2) {
+          let n = [0, 0, 0], p = [0, 0, 0];
+          n[ax] = s; n[a1] = n1; n[a2] = n2; n = v3norm(n);
+          p[ax] = s * core[ax]; p[a1] = p1; p[a2] = p2; p = v3add(p, n, R);
+          if (taper) { const q = 1 - taper * p[1] / half[1]; p[0] *= q; p[2] *= q; }
+          if (rough) {
+            const x = p[0] * scale + seed, y = p[1] * scale - seed, z = p[2] * scale + seed * .5, e = .09;
+            const c = lumpNoise(x, y, z), f = rough * scale / e;
+            let g = [(lumpNoise(x + e, y, z) - c) * f, (lumpNoise(x, y + e, z) - c) * f, (lumpNoise(x, y, z + e) - c) * f];
+            p = v3add(p, n, (c - .5) * 2 * rough);
+            g = v3add(g, n, -v3dot(g, n));
+            n = v3norm(v3add(n, g, -2));
+          }
+          const wn = v3norm(m3apply(T.m, n));
+          const up = clamp(.52 + wn[1] * .5 + .2 * (p[1] / half[1]) - low, 0, 1);
+          let c = mixer(dark, mid, Math.min(1, up * 1.9));
+          if (up > .45) c = mixer(c, top, Math.min(1, (up - .45) * 2.1));
+          row.push(vert(T.put(p), wn, c, glow, 0));
+        }
+        rows.push(row);
+      }
+      for (let i = 1; i < rows.length; i++) for (let j = 1; j < rows[i].length; j++) {
+        const q = [rows[i - 1][j - 1], rows[i][j - 1], rows[i][j], rows[i - 1][j]];
+        lists[bone].push(q[0], q[1], q[2], q[0], q[2], q[3]);
+      }
+    }
+  }
+  // Pointed ice prism growing along +Y.
+  function crystal(len, rad, o) {
+    const sides = o.sides || 6, neck = o.neck || .62, narrow = o.narrow || .86, glow = o.glow == null ? .35 : o.glow, twist = o.twist || 0;
+    const T = placer(o), [low, mid, tipC] = (o.tint || GC.ice).map(lin);
+    const ring = (y, r) => Array.from({ length: sides }, (_, i) => {
+      const a = twist + i * TAU / sides;
+      return T.put([Math.sin(a) * r, y, Math.cos(a) * r]);
+    });
+    const a = ring(0, rad * .82), b = ring(len * neck, rad), c = ring(len * (neck + (1 - neck) * .38), rad * narrow * .8), tip = T.put([0, len, 0]);
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides, f = [1.12, .82, 1, .74, 1.06, .9][i % 6];
+      const s = (col) => shadeColor(col, f);
+      flat([a[i], a[j], b[j], b[i]], [s(low), s(low), s(mid), s(mid)], glow);
+      flat([b[i], b[j], c[j], c[i]], [s(mid), s(mid), s(tipC), s(tipC)], glow * 1.15);
+      flat([c[i], c[j], tip], [s(tipC), s(tipC), s(tipC)], glow * 1.3);
+    }
+  }
+  // Box of ice with cut corners.
+  function gem(w, h, d, o) {
+    const [up, side, down] = (o.tint || GC.iceUp).map(lin), glow = o.glow == null ? .12 : o.glow;
+    const T = placer(o), half = [w / 2, h / 2, d / 2], cut = Math.min(o.bevel || .14, half[0] * .8, half[1] * .8, half[2] * .8);
+    const mid = T.put([0, 0, 0]);
+    const corner = (s, ax) => T.put(half.map((v, i) => s[i] * (v - (ax === i ? 0 : cut))));
+    const face = (pts) => {
+      const n = v3cross(v3sub(pts[1], pts[0]), v3sub(pts[2], pts[0]));
+      if (v3dot(n, v3sub(pts[0], mid)) < 0) { pts.reverse(); n[1] = -n[1]; }
+      const y = n[1] / (Math.hypot(n[0], n[1], n[2]) || 1);
+      flat(pts, [mixer(side, y > 0 ? up : down, Math.abs(y) * .85)], glow);
+    };
+    for (let ax = 0; ax < 3; ax++) {
+      const a1 = (ax + 1) % 3, a2 = (ax + 2) % 3;
+      const at = (s, p, q) => { const v = []; v[ax] = s; v[a1] = p; v[a2] = q; return v; };
+      for (const s of [-1, 1]) {
+        face([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => corner(at(s, p, q), ax)));
+        for (const p of [-1, 1]) face([corner(at(s, p, -1), ax), corner(at(s, p, 1), ax), corner(at(s, p, 1), a1), corner(at(s, p, -1), a1)]);
+      }
+    }
+    for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) face([corner([x, y, z], 0), corner([x, y, z], 1), corner([x, y, z], 2)]);
+  }
+  return {
+    on: (name) => { bone = typeof name === "number" ? name : GIANT_BONES.findIndex((b) => b[0] === name); },
+    lump, crystal, gem,
+    build() {
+      const index = [], ranges = [];
+      for (const list of lists) { ranges.push([index.length * 2, list.length]); for (const i of list) index.push(i); }
+      return { data: new Float32Array(verts), index: new Uint16Array(index), ranges, count: verts.length / 11 };
+    },
+  };
+}
+
+const GIANT_SIDES = [["L", -1], ["R", 1]];
+function buildGiantBody() {
+  const g = makeGiantBuilder(GIANT_BONES.length);
+  const icicle = { rx: Math.PI, sides: 5, neck: .2, narrow: .7, glow: .22 };
+  // belly
+  g.on("hips");
+  g.lump(1.92, 1.02, 1.62, { y: .12, r: .46, rough: .05, low: .12, flat: 4 });
+  g.gem(1.72, .3, 1.4, { y: .52, bevel: .12 });
+  // chest with a fringe of icicles
+  g.on("chest");
+  g.lump(2.06, 1.46, 1.7, { y: .92, r: .52, rough: .055, flat: 5, taper: .05 });
+  for (const [x, w, len] of [[-.62, .17, .34], [-.36, .13, .22], [.08, .16, .3], [.4, .12, .2], [.66, .17, .36]]) g.crystal(len, w * .55, { x, y: .3, z: -.72, ...icicle });
+  for (const [, s] of GIANT_SIDES) g.crystal(.3, .09, { x: s * .94, y: .34, z: .1, ...icicle });
+  // red scarf with cream stripes
+  for (let i = 0; i < 16; i++) {
+    const a = i * TAU / 16;
+    g.lump(.4, .4, .36, { x: Math.sin(a) * .84, y: 1.56 + .05 * Math.cos(a), z: -.02 + Math.cos(a) * .78, ry: a, rx: .1, r: .15, rough: .012, scale: 6, k: 2, flat: 1, tint: i % 4 === 2 ? GC.stripe : GC.scarf });
+  }
+  for (const name of ["tail", "tip"]) {
+    g.on(name);
+    for (let i = 0; i < 3; i++) g.lump(.44 - .02 * i, .21, .17, { y: -.09 - .175 * i, z: -.02, r: .075, rough: .01, scale: 6, k: 2, flat: 1, tint: i % 3 === 1 ? GC.stripe : GC.scarf });
+  }
+  for (let i = 0; i < 4; i++) g.lump(.075, .17, .09, { x: -.135 + .09 * i, y: -.6, z: -.02, r: .03, rough: 0, k: 1, flat: 1, tint: GC.stripe });
+  // head: cheeks, eye sockets, nose, mouth, upper teeth, snow cap
+  g.on("head");
+  g.lump(1.58, 1.24, 1.46, { y: .66, r: .44, rough: .045, flat: 4 });
+  for (const [, s] of GIANT_SIDES) {
+    g.lump(.5, .38, .34, { x: s * .52, y: .37, z: -.6, r: .17, rough: .02, k: 2, flat: 1, tint: GC.cheek });
+    g.lump(.46, .38, .2, { x: s * .33, y: .72, z: -.665, r: .1, rough: 0, k: 2, flat: 1, tint: GC.socket });
+  }
+  g.lump(.27, .23, .26, { y: .5, z: -.8, r: .11, rough: .01, k: 2, flat: 1, tint: GC.nose });
+  g.lump(.86, .34, .3, { y: .18, z: -.56, r: .1, rough: 0, k: 1, flat: 1, tint: GC.socket });
+  for (const x of [-.25, 0, .25]) g.gem(.17, .12, .1, { x, y: .31, z: -.7, bevel: .03, tint: GC.fang, glow: .12 });
+  g.lump(1.16, .34, 1.06, { x: -.1, y: 1.2, z: .06, r: .17, rough: .05, flat: 3, rz: .05 });
+  g.on("jaw");
+  g.lump(1.16, .38, .86, { y: -.08, z: -.36, r: .18, rough: .03, flat: 3, low: .08 });
+  for (const [, s] of GIANT_SIDES) g.crystal(.3, .085, { x: s * .37, y: .04, z: -.7, rx: .16, rz: -s * .1, sides: 5, neck: .35, narrow: .75, tint: GC.tooth, glow: .25 });
+  for (const [n, s] of GIANT_SIDES) {
+    g.on("eye" + n);
+    g.lump(.31, .27, .1, { r: .09, rough: 0, k: 2, flat: 1, tint: GC.eye, glow: .95 });
+    g.lump(.13, .15, .05, { x: -s * .03, y: -.005, z: -.045, r: .05, rough: 0, k: 2, flat: 1, tint: GC.dark, glow: .15 });
+    g.lump(.062, .062, .04, { x: -s * .03 - .045, y: .06, z: -.07, r: .02, rough: 0, k: 1, flat: 1, tint: GC.white, glow: .8 });
+    g.on("brow" + n);
+    g.lump(.6, .21, .32, { x: s * .03, y: .02, z: -.05, r: .1, rough: .03, k: 2, flat: 2 });
+    for (const [x, len] of [[-.16, .13], [.03, .19], [.18, .14]]) g.crystal(len, .036, { x: s * x, y: -.05, z: -.13, rx: Math.PI, sides: 4, neck: .2, narrow: .7, glow: .3 });
+    // shoulder with a cluster of ice spikes
+    g.on("pad" + n);
+    g.lump(1, .86, 1.02, { x: s * .04, y: .02, r: .36, rough: .05, flat: 3 });
+    for (const [x, y, z, len, rad, rz, rx] of [[.16, .2, 0, .98, .2, -.62, 0], [-.08, .3, -.2, .72, .16, -.22, -.34], [.02, .28, .26, .78, .17, -.36, .4], [.36, .02, -.22, .6, .14, -1.02, -.3], [.36, .02, .2, .56, .13, -1.08, .32]]) {
+      g.crystal(len, rad, { x: s * x, y, z, rz: s * rz, rx, neck: .58, glow: .3, twist: .3 * len });
+    }
+    // arm, forearm, hand, fingers
+    g.on("arm" + n);
+    g.gem(.5, .6, .5, { y: -.2 });
+    g.lump(.66, .72, .68, { y: -.36, r: .27, rough: .045, flat: 2 });
+    g.on("fore" + n);
+    g.gem(.46, .3, .46, { y: .02, bevel: .1 });
+    g.lump(.84, .82, .84, { y: -.4, r: .32, rough: .05, flat: 3, taper: .08 });
+    for (const [z, len] of [[-.2, .42], [.04, .5], [.26, .36]]) g.crystal(len, .105, { x: s * .36, y: -.24, z, rz: -s, rx: z, sides: 5, glow: .28 });
+    g.on("hand" + n);
+    g.gem(.56, .2, .54, { y: .1, bevel: .08 });
+    g.lump(.74, .5, .68, { y: -.14, r: .22, rough: .035, flat: 2 });
+    g.lump(.25, .42, .27, { x: -s * .38, y: -.22, z: -.2, rz: s * .42, r: .11, rough: .02, k: 2, flat: 1 });
+    g.on("fist" + n);
+    for (const x of [-.25, 0, .25]) {
+      g.lump(.235, .4, .27, { x, y: -.12, r: .11, rough: .02, k: 2, flat: 1, low: .1 });
+      g.gem(.19, .13, .21, { x, y: -.34, z: -.01, bevel: .05, tint: [GC.ice[2], GC.ice[1], GC.ice[0]], glow: .2 });
+    }
+    // leg and foot with ice toenails
+    g.on("leg" + n);
+    g.gem(.66, .5, .66, { y: -.5 });
+    g.lump(.84, .78, .9, { y: -.24, r: .32, rough: .04, flat: 2, low: .12 });
+    g.on("foot" + n);
+    g.lump(.86, .5, 1.12, { y: .27, z: -.08, r: .21, rough: .04, flat: 3, low: .1, taper: .1 });
+    for (const x of [-.27, 0, .27]) {
+      g.lump(.27, .27, .34, { x, y: .15, z: -.64, r: .11, rough: .015, k: 2, flat: 1, low: .05 });
+      g.gem(.13, .12, .14, { x, y: .17, z: -.82, bevel: .04, tint: [GC.ice[2], GC.ice[1], GC.ice[0]], glow: .2 });
+    }
+  }
+  // the glowing pink crystal on its back (weak spot)
+  g.on("crystal");
+  g.gem(.92, .92, .24, { y: .12, z: .04, bevel: .24, tint: [PAL.c3, shadeColor(GC.blue, .8), shadeColor(GC.blue, .45)], glow: .05 });
+  for (const [x, y, len, rad, rz, rx] of [[0, -.12, 1.16, .27, 0, .52], [-.2, -.06, .78, .19, .5, .72], [.22, -.04, .72, .18, -.52, .74], [-.1, -.2, .56, .15, .32, 1.32], [.14, -.2, .52, .14, -.38, 1.36]]) {
+    g.crystal(len, rad, { x, y, z: .1, rz, rx, tint: GC.gem, glow: .62, neck: .66, twist: .4 * len });
+  }
+  // ice crown
+  g.on("crown");
+  for (let i = 0; i < 7; i++) {
+    const a = i * TAU / 7, x = Math.sin(a) * .34, z = Math.cos(a) * .34;
+    g.gem(.32, .2, .13, { x, y: .06, z, ry: a, bevel: .035, tint: GC.band, glow: .3 });
+    g.crystal(i % 2 ? .38 : .56, .12, { x, y: .12, z, ry: a, rx: .14, sides: 4, twist: Math.PI / 4, neck: .4, tint: GC.crown, glow: .4 });
+  }
+  return g.build();
+}
+// The see-through ice shell it grows when it roars.
+function buildGiantShell() {
+  const g = makeGiantBuilder(GIANT_BONES.length);
+  const slab = (bone, w, h, d, o, bevel) => { g.on(bone); g.gem(w, h, d, { ...o, bevel, tint: GC.shell, glow: .1 }); };
+  slab("hips", 2.16, 1.16, 1.86, { y: .1 }, .34);
+  slab("chest", 2.3, 1.66, 1.94, { y: .92 }, .4);
+  slab("head", 1.84, 1.5, 1.74, { y: .68 }, .36);
+  for (const [n, s] of GIANT_SIDES) {
+    slab("pad" + n, 1.24, 1.06, 1.24, { x: s * .05, y: .02 }, .3);
+    slab("arm" + n, .84, .8, .86, { y: -.36 }, .2);
+    slab("fore" + n, 1.04, .98, 1.04, { y: -.4 }, .26);
+    slab("hand" + n, .92, .66, .86, { y: -.14 }, .2);
+    slab("leg" + n, 1, .9, 1.06, { y: -.26 }, .26);
+    slab("foot" + n, 1.02, .6, 1.3, { y: .29, z: -.08 }, .18);
+  }
+  for (const [bone, x, y, z, len, rad, rx, rz] of [
+    ["chest", -.7, 1.2, -.9, .5, .16, -1.2, .3], ["chest", .75, .7, -.92, .44, .15, -1.4, -.3], ["chest", .1, .35, -.95, .36, .13, -1.6, 0],
+    ["hips", -.6, .1, -.9, .4, .14, -1.5, .3], ["hips", .6, .2, -.9, .42, .14, -1.4, -.3],
+    ["head", .55, 1.4, .2, .5, .15, .2, -.5], ["head", -.6, 1.35, .3, .46, .15, .3, .6], ["head", 0, 1.3, .75, .5, .16, 1.1, 0],
+    ["chest", .9, 1.3, .9, .46, .15, 1.1, -.5], ["chest", -.9, 1.3, .9, .46, .15, 1.1, .5]]) {
+    g.on(bone);
+    g.crystal(len * 1.75, rad * 1.55, { x, y, z, rx, rz, sides: 5, tint: GC.shellTip, glow: .3 });
+  }
+  return g.build();
+}
+function buildSnowball() {
+  const g = makeGiantBuilder(1);
+  g.on(0);
+  g.lump(2, 2, 2, { r: .98, rough: .07, k: 5, flat: 1 });
+  return g.build();
+}
+
+// ── poses ──
+const GP_REST = {
+  hip: [0, 1.28, 0], pitch: 0, yaw: 0, roll: 0, lean: .07, twist: 0, bank: 0, breath: 1, nod: 0, look: 0, tip: 0, jaw: 0, brow: .5, eyes: 1,
+  handL: [-1.4, .02, -.34], handR: [1.4, .02, -.34], wristL: -.1, wristR: -.1, fistL: .45, fistR: .45, out: -.25,
+  footL: [-.52, 0, 0], footR: [.52, 0, 0], toeL: 0, toeR: 0, gem: 1, crown: [0, 0, 0], tail: [0, 0], stretch: 1,
+};
+const GP_KEYS = Object.keys(GP_REST);
+function giantPose(o) {
+  const { hands, feet, fist, wrist, ...rest } = o || {};
+  const p = {};
+  for (const k of GP_KEYS) { const v = rest[k] !== undefined ? rest[k] : GP_REST[k]; p[k] = Array.isArray(v) ? v.slice() : v; }
+  if (hands) { p.handR = hands.slice(); p.handL = [-hands[0], hands[1], hands[2]]; }
+  if (feet) { p.footR = feet.slice(); p.footL = [-feet[0], feet[1], feet[2]]; }
+  if (fist !== undefined) p.fistL = p.fistR = fist;
+  if (wrist !== undefined) p.wristL = p.wristR = wrist;
+  return p;
+}
+function mixPose(out, a, b, t) {
+  for (const k of GP_KEYS) {
+    if (typeof a[k] === "number") out[k] = a[k] + (b[k] - a[k]) * t;
+    else for (let i = 0; i < a[k].length; i++) out[k][i] = a[k][i] + (b[k][i] - a[k][i]) * t;
+  }
+  return out;
+}
+const GP = {
+  scoop: giantPose({ hip: [0, .98, .1], lean: .72, nod: -.35, hands: [.62, -.62, -1.12], fist: .55, wrist: -.35, brow: .8, eyes: .85, feet: [.66, 0, .05], jaw: .05 }),
+  lift: giantPose({ hip: [0, 1.33, .06], lean: -.2, nod: .16, hands: [1, 2.52, -.02], fist: .1, wrist: 2.5, brow: 1, eyes: 1.1, jaw: .35, feet: [.62, 0, 0], out: .2 }),
+  rightA: giantPose({ lean: .3, twist: .42, nod: -.18, handR: [1.12, 2.35, -1.02], handL: [-1, 2.5, .1], wristR: 1.5, wristL: 2.5, fistL: .1, fistR: 0, brow: 1, jaw: .7, footR: [.6, 0, -.3], footL: [-.62, 0, .2], out: .2 }),
+  rightB: giantPose({ lean: .42, twist: .6, nod: -.3, handR: [.5, .55, -1.42], handL: [-1, 2.5, 0], wristR: .2, wristL: 2.5, fistL: .1, fistR: .2, brow: 1, jaw: .6, footR: [.6, 0, -.3], footL: [-.62, 0, .2], out: .2 }),
+  leftA: giantPose({ lean: .32, twist: -.45, nod: -.18, handL: [-1.12, 2.35, -1.02], handR: [1.05, 2.1, .2], wristL: 1.5, wristR: 2.3, fistL: 0, fistR: .1, brow: 1, jaw: .75, footL: [-.6, 0, -.25], footR: [.62, 0, .2], out: .2 }),
+  leftB: giantPose({ lean: .38, twist: -.4, nod: -.24, handL: [-.55, .7, -1.4], handR: [1, 2.5, .05], wristL: .2, wristR: 2.5, fistL: .2, fistR: .1, brow: 1, jaw: .7, footL: [-.6, 0, -.25], footR: [.62, 0, .2], out: .2 }),
+  stepUp: giantPose({ hip: [-.3, 1.4, .05], roll: .1, lean: -.14, bank: .16, nod: .12, handL: [-1.75, 1.25, -.35], handR: [1.72, 1.55, -.2], fist: 1, out: .4, footL: [-.46, 0, .05], footR: [.64, 1.02, -.42], toeR: .42, brow: 1, eyes: 1.12, jaw: .3 }),
+  stepTop: giantPose({ hip: [-.34, 1.46, .08], roll: .13, lean: -.2, bank: .2, nod: .16, handL: [-1.8, 1.45, -.3], handR: [1.76, 1.8, -.1], fist: 1, out: .4, footL: [-.46, 0, .05], footR: [.66, 1.22, -.45], toeR: .5, brow: 1, eyes: 1.15, jaw: .45 }),
+  stomp: giantPose({ hip: [.12, 1, -.08], roll: -.05, lean: .4, nod: -.25, hands: [1.5, -.12, -.85], fist: 1, footL: [-.56, 0, .12], footR: [.62, 0, -.42], stretch: .93, brow: 1, eyes: .7, jaw: .75, out: .3 }),
+  tuck: giantPose({ hip: [0, .98, .06], lean: .62, nod: .22, hands: [.5, .42, -1.12], fist: 1, feet: [.62, 0, 0], brow: 1, eyes: .35, stretch: .96, out: .5 }),
+  roar: giantPose({ hip: [0, 1.4, .05], lean: -.32, nod: -.34, breath: 1.1, hands: [1.86, 1.95, -.15], fist: .05, wrist: 1.2, feet: [.7, 0, .05], jaw: 1, brow: 1, eyes: 1.25, stretch: 1.05, out: .5, gem: 1.15 }),
+  fistsUp: giantPose({ hip: [0, 1.42, .08], lean: -.26, nod: -.1, hands: [.95, 2.5, .05], fist: 1, wrist: .5, feet: [.7, 0, .05], jaw: .8, brow: 1, eyes: 1.1, out: .4 }),
+  fistsDown: giantPose({ hip: [0, .86, 0], lean: .74, nod: -.45, hands: [.95, -.55, -1.12], fist: 1, feet: [.74, 0, 0], stretch: .9, jaw: .9, brow: 1, eyes: .8, out: .4 }),
+  stagger: giantPose({ hip: [0, 1.24, .16], lean: -.32, nod: -.1, hands: [1.7, 1.3, -.25], fist: 0, wrist: .8, feet: [.62, 0, .05], jaw: .7, brow: -.9, eyes: 1.35, out: .5 }),
+  woozy: giantPose({ hip: [0, 1.02, .05], lean: .34, nod: .1, hands: [1.3, -.34, -.45], fist: .15, wrist: 0, feet: [.68, 0, 0], jaw: .32, brow: -.7, eyes: .55, stretch: .97, out: -.4 }),
+  ouch: giantPose({ hip: [0, 1.34, .1], lean: -.22, nod: -.16, hands: [1.55, 1.7, -.4], fist: 0, wrist: 1.2, feet: [.56, 0, .05], jaw: .75, brow: -1, eyes: 1.38, out: .4 }),
+  sag: giantPose({ hip: [0, 1.1, .02], lean: .12, nod: .16, hands: [1.38, -.2, -.3], fist: .1, feet: [.64, 0, 0], jaw: .45, brow: -1, eyes: .7, out: -.3 }),
+  curl: giantPose({ hip: [0, .66, .1], lean: 1.02, nod: .5, hands: [.72, -.62, -.86], fist: .9, feet: [.6, 0, 0], brow: .2, eyes: .09, stretch: .9, out: .2 }),
+  cheer: giantPose({ hip: [0, 1.38, .03], lean: -.2, nod: -.2, breath: 1.07, hands: [1.72, 1.5, -.35], fist: 1, feet: [.62, 0, .03], jaw: .95, brow: 1, eyes: 1.1, out: .5 }),
+};
+const GP_EASE = { line: (t) => t, in: (t) => t * t, out: (t) => 1 - (1 - t) * (1 - t), io: smooth01, snap: (t) => 1 - Math.pow(1 - t, 4), over: (t) => 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * (t - 1) * (t - 1) };
+const GP_ACTS = (() => {
+  const T = GIANT_THROW_WIND, S = GIANT_STOMP_WIND, R = GP_REST;
+  return {
+    throw: [[0, R], [.36 * T, GP.scoop, "io"], [.48 * T, GP.scoop], [.82 * T, GP.lift, "io"], [T - .02, GP.rightA, "in"], [T + .12, GP.rightB, "out"], [T + .25, GP.leftA, "in"], [T + .37, GP.leftB, "out"], [T + .51, GP.rightA, "in"], [T + .66, GP.rightB, "out"], [T + 1.1, R, "io"]],
+    stomp: [[0, R], [.55 * S, GP.stepUp, "io"], [S - .13, GP.stepTop, "out"], [S, GP.stomp, "in"], [S + .3, GP.stomp], [S + .95, R, "io"]],
+    roar: [[0, R], [.3, GP.tuck, "out"], [GIANT_ROAR_OPEN, GP.roar, "snap"], [.59, GP.roar], [.82, GP.fistsUp, "io"], [GIANT_ROAR_SLAM, GP.fistsDown, "in"], [1.37, GP.fistsDown], [1.85, R, "io"], [GIANT_ROAR_TIME, R]],
+    dizzy: [[0, GP.stagger], [.18, GP.stagger], [.7, GP.woozy, "io"], [2.38, GP.woozy], [2.84, R, "io"], [GIANT_DIZZY_TIME, R]],
+    fall: [[0, GP.ouch], [.35, GP.ouch], [1, GP.sag, "io"], [1.75, GP.sag]],
+    cheer: [[0, R], [.35, GP.cheer, "over"], [9, GP.cheer]],
+  };
+})();
+function walkPose(p, stride, speed, time) {
+  const k = Math.min(1, speed / 1.6), a = stride * TAU / 3.1, s = Math.sin(a), c = Math.cos(a), breathe = (o) => Math.sin(time * 1.7 + (o || 0));
+  for (const side of [-1, 1]) {
+    const f = side * c, up = Math.max(0, -side * s), foot = side < 0 ? p.footL : p.footR;
+    foot[2] = -.4 * f * k;
+    foot[1] = .3 * up * k;
+    p[side < 0 ? "toeL" : "toeR"] = (.34 * up - .12 * Math.max(0, -f)) * k;
+  }
+  p.hip[0] += .1 * s * k;
+  p.hip[1] += (.02 - .055 * Math.abs(c)) * k + .018 * breathe();
+  p.roll += .055 * s * k; p.bank -= .075 * s * k; p.yaw += .09 * c * k; p.twist -= .17 * c * k; p.look += .08 * c * k; p.nod += .03 * Math.abs(c) * k;
+  p.handR[2] += .42 * c * k; p.handL[2] -= .42 * c * k;
+  p.handR[1] += .1 * Math.max(0, -c) * k; p.handL[1] += .1 * Math.max(0, c) * k;
+  p.lean += .05 * k + .012 * breathe(.6);
+  p.breath = 1 + .014 * breathe();
+}
+function actPose(out, act, t, fig, time) {
+  const keys = GP_ACTS[act];
+  if (!keys) { mixPose(out, GP_REST, GP_REST, 0); walkPose(out, fig.stride, fig.speed, time); return; }
+  let i = 1;
+  while (i < keys.length - 1 && t > keys[i][0]) i++;
+  const [t0, a] = keys[i - 1], [t1, b, ease] = keys[i];
+  mixPose(out, a, b, GP_EASE[ease || "line"](clamp((t - t0) / ((t1 - t0) || 1), 0, 1)));
+  const w = (f, o) => Math.sin(t * f + (o || 0));
+  if (act === "roar" && t > GIANT_ROAR_OPEN && t < GIANT_ROAR_SLAM) {
+    out.look += .07 * w(19); out.jaw += .05 * w(23);
+  } else if (act === "dizzy") {
+    const k = clamp((t - .45) * 3, 0, 1) * clamp((2.5 - t) * 3, 0, 1);
+    out.look += .34 * w(3.6) * k; out.tip += .3 * w(3.6, 1.57) * k; out.nod += .12 * w(3.6, 3) * k;
+    out.hip[0] += .12 * w(1.8) * k; out.bank += .08 * w(1.8, .5) * k;
+  } else if (act === "fall") {
+    const k = clamp((t - .5) * 1.6, 0, 1);
+    out.bank += .12 * w(5.4) * k; out.look += .14 * w(5.4, .8) * k; out.hip[0] += .12 * w(5.4, -.3) * k;
+    out.handL[1] += .2 * w(5.4) * k; out.handR[1] -= .2 * w(5.4) * k;
+  } else if (act === "cheer") {
+    const s = Math.sin(t * TAU * 1.25 / 2), g = 1 - Math.abs(s), k = Math.min(1, t * 2.5);
+    out.hip[1] -= .16 * g * k; out.stretch = 1 - .04 * g * k;
+    out.handL[1] += .75 * s * k; out.handR[1] -= .75 * s * k;
+    out.bank += .1 * s * k; out.jaw -= .3 * g * k;
+  }
+}
+// Rolls in as a snowball, then pops up.
+function enterPose(out, left) {
+  const t = GIANT_ENTER - left;
+  if (t < .62) mixPose(out, GP.curl, GP.cheer, t <= .12 ? 0 : GP_EASE.over(Math.min(1, (t - .12) / .42)));
+  else if (t < 1.25) { mixPose(out, GP.cheer, GP.cheer, 0); out.look += .06 * Math.sin(t * 19); }
+  else mixPose(out, GP.cheer, GP_REST, smooth01(Math.min(1, (t - 1.25) / .45)));
+}
+
+// ── skeleton ──
+const gBones = {};
+GIANT_BONES.forEach(([name, parent, x, y, z]) => {
+  gBones[name] = { parent: parent ? gBones[parent] : null, rest: [x, y, z], p: [x, y, z], r: Array.from(IDENT3), s: [1, 1, 1], wm: new Float32Array(16), wn: new Float32Array(9) };
+});
+const turnXZ = (x, z) => mat3Euler(0, x, z);
+function aimLimb(b, from, to, pole, len) {
+  const d = v3sub(from, to), l = Math.hypot(d[0], d[1], d[2]) || 1, y = [d[0] / l, d[1] / l, d[2] / l];
+  let x = v3cross(y, pole);
+  x = v3dot(x, x) < 1e-5 ? [1, 0, 0] : v3norm(x);
+  const z = v3cross(x, y);
+  b.p = from.slice();
+  b.r = [...x, ...y, ...z];
+  b.s = [1, len ? l / len : 1, 1];
+}
+const G_UPPER = .86, G_LOWER = .8, G_FORWARD = [0, 0, 1];
+function poseGiantArm(n, side, hand, wrist, fist, out) {
+  const root = gBones["arm" + n].rest, d = v3sub(hand, root);
+  const l = Math.min(Math.hypot(d[0], d[1], d[2]), G_UPPER + G_LOWER - .02), dir = v3norm(d);
+  const along = (G_UPPER * G_UPPER - G_LOWER * G_LOWER + l * l) / (2 * l), off = Math.sqrt(Math.max(0, G_UPPER * G_UPPER - along * along));
+  let bend = [side * (.75 + out), -.45, .8];
+  bend = v3norm(v3add(bend, dir, -v3dot(bend, dir)));
+  const elbow = v3add(v3add(root, dir, along), bend, off), end = v3add(root, dir, l);
+  aimLimb(gBones["arm" + n], root, elbow, G_FORWARD);
+  aimLimb(gBones["fore" + n], elbow, end, G_FORWARD);
+  const h = gBones["hand" + n];
+  h.p = end;
+  h.r = mat3Mul(gBones["fore" + n].r, mat3Euler(0, wrist, 0));
+  gBones["fist" + n].r = mat3Euler(0, 1.75 * fist, 0);
+  gBones["pad" + n].r = turnXZ(-.4 * (elbow[2] - root[2]), side * clamp(.62 * Math.atan2(elbow[1] - root[1] + .9, Math.abs(elbow[0] - root[0]) + .35), -.3, 1.1));
+}
+function setGiantBones(p, x, y, z, yaw, tilt) {
+  const B = gBones;
+  B.hips.p = p.hip.slice();
+  B.hips.r = mat3Euler(p.yaw, -p.pitch, p.roll);
+  B.chest.r = mat3Euler(p.twist, -p.lean, p.bank);
+  B.chest.s = [p.breath, p.breath, p.breath];
+  B.head.r = mat3Euler(p.look, -p.nod, p.tip);
+  B.jaw.r = mat3Euler(0, -.5 * p.jaw, 0);
+  B.jaw.p[1] = .2 - .12 * p.jaw;
+  const wide = Math.max(0, p.eyes - 1);
+  for (const [n, s] of GIANT_SIDES) {
+    B["eye" + n].s = [1 + .12 * wide, Math.max(.09, p.eyes), 1];
+    B["brow" + n].r = mat3Euler(0, 0, s * .42 * p.brow);
+    B["brow" + n].p[1] = .97 + .07 * wide - .055 * Math.max(0, p.brow);
+    const foot = B["foot" + n];
+    foot.p = p["foot" + n].slice();
+    foot.r = mat3Euler(-s * .14, p["toe" + n], 0);
+    const hip = v3add(m3apply(B.hips.r, [s * .5, -.06, 0]), p.hip, 1);
+    aimLimb(B["leg" + n], hip, [foot.p[0], foot.p[1] + .42, foot.p[2]], [0, .12, 1], .82);
+    poseGiantArm(n, s, p["hand" + n], p["wrist" + n], p["fist" + n], p.out);
+  }
+  B.crystal.s = [p.gem, p.gem, p.gem];
+  B.crown.r = turnXZ(-.04 + p.crown[0], -.16 + p.crown[1]);
+  B.crown.p[1] = 1.27 + p.crown[2];
+  B.tail.r = turnXZ(p.tail[0], p.tail[1]);
+  B.tip.r = turnXZ(p.tail[0] * .8, p.tail[1] * .9);
+  const thin = 1 / Math.sqrt(p.stretch);
+  mat4Compose(_giantRoot, x, y, z, yaw, tilt, 0, thin, p.stretch, thin);
+  for (const [name] of GIANT_BONES) {
+    const b = B[name], r = b.r, s = b.s, m = _giantLocal;
+    m[0] = r[0] * s[0]; m[1] = r[1] * s[0]; m[2] = r[2] * s[0]; m[3] = 0;
+    m[4] = r[3] * s[1]; m[5] = r[4] * s[1]; m[6] = r[5] * s[1]; m[7] = 0;
+    m[8] = r[6] * s[2]; m[9] = r[7] * s[2]; m[10] = r[8] * s[2]; m[11] = 0;
+    m[12] = b.p[0]; m[13] = b.p[1]; m[14] = b.p[2]; m[15] = 1;
+    mat4Mul(b.wm, b.parent ? b.parent.wm : _giantRoot, m);
+    for (let c = 0; c < 3; c++) {
+      const q = c * 4, l2 = b.wm[q] * b.wm[q] + b.wm[q + 1] * b.wm[q + 1] + b.wm[q + 2] * b.wm[q + 2] || 1;
+      for (let i = 0; i < 3; i++) b.wn[c * 3 + i] = b.wm[q + i] / l2;
+    }
+  }
+}
+const _giantRoot = new Float32Array(16), _giantLocal = new Float32Array(16), _ballM = new Float32Array(16);
+
+// ── snow and ice shader ──
+let giantGL = null;
+// Slopes of lumpy snow that repeats without seams.
+function snowBumps(N) {
+  const height = new Float32Array(N * N), px = new Uint8Array(N * N * 4);
+  const layer = (x, y, cells) => {
+    const u = x * cells / N, v = y * cells / N, i = Math.floor(u), j = Math.floor(v), a = smooth01(u - i), b = smooth01(v - j);
+    const g = (p, q) => gridHash(p % cells, q % cells, cells);
+    return lerp(lerp(g(i, j), g(i + 1, j), a), lerp(g(i, j + 1), g(i + 1, j + 1), a), b);
+  };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) height[y * N + x] = 2.6 * layer(x, y, 7) + 1.5 * layer(x, y, 16) + 1.1 * layer(x, y, 37) + .55 * gridHash(x, y, 3);
+  const h = (x, y) => height[((y + N) % N) * N + (x + N) % N];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = h(x - 1, y) - h(x + 1, y), dy = h(x, y - 1) - h(x, y + 1), l = Math.hypot(dx, dy, 2.2);
+    px.set([127.5 + 127.5 * dx / l, 127.5 + 127.5 * dy / l, 255, 255], (y * N + x) * 4);
+  }
+  return px;
+}
+function initGiantGL(compile, buf) {
+  const vs = `
+    attribute vec3 aPos; attribute vec3 aNormal; attribute vec3 aColor; attribute vec2 aShine;
+    uniform mat4 uProj; uniform mat4 uView; uniform mat4 uModel; uniform float uGrow;
+    varying vec3 vColor; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vRest; varying vec2 vShine; varying float vDepth;
+    void main() {
+      vec4 world = uModel * vec4(aPos * uGrow, 1.0);
+      vec4 eye = uView * world;
+      gl_Position = uProj * eye;
+      vColor = aColor; vShine = aShine; vRest = aPos; vWorld = world.xyz; vDepth = -eye.z;
+      vNormal = aNormal;
+    }`;
+  const fs = `
+    #ifdef GL_FRAGMENT_PRECISION_HIGH
+    precision highp float;
+    #else
+    precision mediump float;
+    #endif
+    varying vec3 vColor; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vRest; varying vec2 vShine; varying float vDepth;
+    uniform sampler2D uSnow; uniform mat3 uNormalMat;
+    uniform vec3 uEye; uniform vec3 uLightDir; uniform vec3 uFogColor; uniform vec3 uHitColor;
+    uniform float uFogStart; uniform float uFogEnd; uniform float uPulse; uniform float uHit; uniform float uCrack; uniform float uShell;
+    float grain(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+    float cloud(vec3 p) {
+      vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(mix(grain(i), grain(i + vec3(1,0,0)), f.x), mix(grain(i + vec3(0,1,0)), grain(i + vec3(1,1,0)), f.x), f.y),
+        mix(mix(grain(i + vec3(0,0,1)), grain(i + vec3(1,0,1)), f.x), mix(grain(i + vec3(0,1,1)), grain(i + vec3(1,1,1)), f.x), f.y), f.z);
+    }
+    void main() {
+      // Fluffy snow: a bump texture seen from three sides, so it needs no seams.
+      vec3 flatN = normalize(vNormal), w = abs(flatN * flatN * flatN), at = vRest * 0.8;
+      w /= w.x + w.y + w.z;
+      vec2 bx = texture2D(uSnow, at.zy).xy - 0.5, by = texture2D(uSnow, at.xz).xy - 0.5, bz = texture2D(uSnow, at.xy).xy - 0.5;
+      vec3 bump = vec3(0.0, bx.y, bx.x) * w.x + vec3(by.x, 0.0, by.y) * w.y + vec3(bz.x, bz.y, 0.0) * w.z;
+      vec3 n = normalize(uNormalMat * (flatN + bump * mix(1.25, 0.25, vShine.y)));
+      vec3 facing = normalize(uEye - vWorld);
+      float rim = pow(1.0 - clamp(dot(n, facing), 0.0, 1.0), 2.6);
+      vec3 base = vColor;
+      vec3 glow = vColor * vShine.x * uPulse;
+      glow += vColor * vec3(0.05, 0.13, 0.27) * (1.0 - vShine.y);
+      glow += mix(vec3(0.05, 0.16, 0.34), vec3(0.25, 0.62, 0.8), vShine.y) * rim;
+      vec3 cell = floor(vRest * 46.0);
+      if (vShine.y < 0.5 && grain(cell) > 0.985 && distance(vRest * 46.0, cell + 0.5) < 0.45) {
+        float glint = max(0.0, dot(normalize(vec3(grain(cell + 1.0), grain(cell + 2.0), grain(cell + 3.0)) - 0.5), facing));
+        glow += vec3(0.75, 0.9, 1.0) * pow(glint, 24.0);
+      }
+      float alpha = 1.0;
+      if (uShell > 0.5) { base = mix(base, vec3(0.03, 0.48, 1.0), 0.62 - 0.42 * rim); alpha = 0.5 + 0.5 * rim; }
+      if (uCrack > 0.0) {
+        float line = abs(cloud(vRest * 2.3) - 0.5) + 0.5 * abs(cloud(vRest * 5.1 + 7.0) - 0.5);
+        float open = 1.0 - smoothstep(0.05 * uCrack, 0.05 * uCrack + 0.03, line);
+        base = mix(base, uShell > 0.5 ? vec3(1.0) : vec3(0.03, 0.12, 0.36), open);
+        glow += vec3(0.25, 0.75, 1.0) * open * (0.25 + 0.55 * uCrack);
+        if (uShell > 0.5) alpha = max(alpha, open * 0.95);
+      }
+      base = mix(base, uHitColor, uHit * 0.42);
+      glow += uHitColor * uHit * 0.16;
+      vec3 light = mix(vec3(0.24, 0.29, 0.44), vec3(0.46, 0.52, 0.64), n.y * 0.5 + 0.5) + vec3(0.86, 0.8, 0.7) * max(dot(n, uLightDir), 0.0);
+      float spec = pow(max(dot(n, normalize(uLightDir + facing)), 0.0), 60.0) * mix(0.12, 1.0, vShine.y);
+      vec3 col = pow(clamp(base * light + glow + vec3(0.35, 0.6, 1.0) * spec, 0.0, 1.0), vec3(1.0 / 2.2));
+      float fog = clamp((vDepth - uFogStart) / max(1.0, uFogEnd - uFogStart), 0.0, 1.0);
+      gl_FragColor = vec4(mix(col, uFogColor, fog * 0.88), min(1.0, alpha + uHit * 0.2));
+    }`;
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+  ["aPos", "aNormal", "aColor", "aShine"].forEach((name, i) => gl.bindAttribLocation(prog, i, name));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || "giant shader link failed");
+  const u = {};
+  for (const name of ["uProj", "uView", "uModel", "uNormalMat", "uGrow", "uEye", "uLightDir", "uFogColor", "uHitColor", "uFogStart", "uFogEnd", "uPulse", "uHit", "uCrack", "uShell", "uSnow"]) u[name] = gl.getUniformLocation(prog, name);
+  const snow = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, snow);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 128, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, snowBumps(128));
+  gl.generateMipmap(gl.TEXTURE_2D);
+  const upload = (mesh) => ({ vbo: buf(mesh.data, gl.ARRAY_BUFFER), ibo: buf(mesh.index, gl.ELEMENT_ARRAY_BUFFER), ranges: mesh.ranges, count: mesh.count });
+  giantGL = { prog, u, body: upload(buildGiantBody()), shell: upload(buildGiantShell()), ball: upload(buildSnowball()) };
+}
+function beginGiantPass(cam) {
+  const u = giantGL.u;
+  gl.useProgram(giantGL.prog);
+  gl.enableVertexAttribArray(3);
+  gl.uniformMatrix4fv(u.uProj, false, _projM);
+  gl.uniformMatrix4fv(u.uView, false, _viewM);
+  gl.uniform3f(u.uEye, cam.eye.x, cam.eye.y, cam.eye.z);
+  gl.uniform3fv(u.uLightDir, LIGHT_WORLD);
+  gl.uniform3fv(u.uFogColor, SKY);
+  gl.uniform3fv(u.uHitColor, PAL.c1);
+  gl.uniform1f(u.uFogStart, 34);
+  gl.uniform1f(u.uFogEnd, 112);
+  giantLook(1, 0, 0, 0, 1);
+}
+function giantLook(pulse, hit, crack, shell, grow) {
+  const u = giantGL.u;
+  gl.uniform1f(u.uPulse, pulse); gl.uniform1f(u.uHit, hit); gl.uniform1f(u.uCrack, crack); gl.uniform1f(u.uShell, shell); gl.uniform1f(u.uGrow, grow);
+}
+function endGiantPass() {
+  gl.disableVertexAttribArray(3);
+  gl.useProgram(progInfo);
+  curMesh = null;
+}
+function bindGiantMesh(mesh) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 44, 0);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 44, 12);
+  gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 44, 24);
+  gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 44, 36);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo);
+}
+function drawGiantMesh(mesh) {
+  bindGiantMesh(mesh);
+  GIANT_BONES.forEach(([name], i) => {
+    const [start, count] = mesh.ranges[i];
+    if (!count) return;
+    gl.uniformMatrix4fv(giantGL.u.uModel, false, gBones[name].wm);
+    gl.uniformMatrix3fv(giantGL.u.uNormalMat, false, gBones[name].wn);
+    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, start);
+  });
+}
+function drawSnowball(x, y, z, r, spin) {
+  mat4Compose(_ballM, x, y, z, spin, spin * .6, 0, r, r, r);
+  gl.uniformMatrix4fv(giantGL.u.uModel, false, _ballM);
+  gl.uniformMatrix3fv(giantGL.u.uNormalMat, false, mat3Euler(spin, spin * .6, 0));
+  gl.drawElements(gl.TRIANGLES, giantGL.ball.ranges[0][1], gl.UNSIGNED_SHORT, 0);
+}
+
+// Moves the figure along with the boss, then draws it.
+function makeGiantFigure() {
+  return { pose: giantPose(), goal: giantPose(), from: giantPose(), blend: 1, act: "", serial: -1, stride: 0, speed: 0, climb: 0, last: null, sway: [0, 0, 0, 0], yaw: 0, hit: 0, time: simTime };
+}
+function drawFrostGiant(b, cam) {
+  const fig = b.fig, dt = clamp(simTime - fig.time, 0, .1), time = simTime;
+  fig.time = simTime;
+  const entering = state === "countdown";
+  beginGiantPass(cam);
+  if (entering && countdown > GIANT_ENTER) {
+    // A giant snowball drops from the sky.
+    const k = clamp((countdown - GIANT_ENTER) / .95, 0, 1);
+    if (k < 1) { bindGiantMesh(giantGL.ball); drawSnowball(b.pos.x, b.pos.y + 1.4 + 24 * k * (2 - k), b.pos.z, 1.5, time * 5); }
+    endGiantPass();
+    return;
+  }
+  const { act, actT: t } = b;
+  if (act === "fall" && t > GIANT_FALL_TIME) { endGiantPass(); return; }
+  if (b.actSerial !== fig.serial) {
+    mixPose(fig.from, fig.pose, fig.pose, 0);
+    fig.blend = fig.serial < 0 ? 1 : 0;
+    fig.serial = b.actSerial;
+  }
+  fig.blend = Math.min(1, fig.blend + dt / .15);
+  const last = fig.last || { x: b.pos.x, y: b.pos.y, z: b.pos.z };
+  const moved = Math.hypot(b.pos.x - last.x, b.pos.z - last.z);
+  if (dt > 0) {
+    const walking = act === "walk" && moved < 1;
+    fig.speed += ((walking ? moved / dt : 0) - fig.speed) * (1 - Math.exp(-dt * 9));
+    if (walking) fig.stride += moved;
+    fig.climb = (b.pos.y - last.y) / dt;
+    const turn = Math.atan2(Math.sin(b.yaw - fig.yaw), Math.cos(b.yaw - fig.yaw)) / dt;
+    const want = [clamp(.1 * Math.sin(time * 2.2) + .064 * fig.speed - .075 * fig.climb, -.9, 1.5), clamp(-.14 * turn + .07 * Math.sin(time * 1.6), -.7, .7)];
+    const h = Math.min(.03, dt);
+    for (let i = 0; i < 2; i++) { fig.sway[i + 2] += ((want[i] - fig.sway[i]) * 46 - fig.sway[i + 2] * 6) * h; fig.sway[i] += fig.sway[i + 2] * h; }
+  }
+  fig.last = { x: b.pos.x, y: b.pos.y, z: b.pos.z };
+  fig.yaw = b.yaw;
+  if (entering) enterPose(fig.goal, countdown); else actPose(fig.goal, act, t, fig, time);
+  mixPose(fig.pose, fig.from, fig.goal, smooth01(fig.blend));
+  const pose = fig.pose;
+  pose.tail[0] = fig.sway[0]; pose.tail[1] = fig.sway[1]; pose.crown[1] = -.35 * fig.sway[1];
+  const tilt = act === "fall" && t > 1.7 ? 1.42 * Math.pow((t - 1.7) / .6, 2) : 0;
+  setGiantBones(pose, b.pos.x, b.pos.y, b.pos.z, b.yaw, tilt);
+
+  const hit = clamp(b.hitFlash / .22, 0, 1), shelled = b.shell > 0 && b.alive;
+  giantLook(.86 + .22 * Math.sin(time * 3.1), shelled ? 0 : hit * .8, act === "fall" ? clamp(t / 1.5, 0, 1) : 0, 0, 1);
+  drawGiantMesh(giantGL.body);
+  // Snowballs growing in its hands
+  if (act === "throw") {
+    const W = GIANT_THROW_WIND, grow = clamp((t - .34 * W) / (.3 * W), 0, 1);
+    const right = t < W ? grow : t > W + .3 && t < W + GIANT_THROWS[2] ? clamp((t - W - .3) / .14, 0, 1) : 0;
+    giantLook(1, 0, 0, 0, 1);
+    bindGiantMesh(giantGL.ball);
+    for (const [name, size] of [["fistR", right], ["fistL", t < W + GIANT_THROWS[1] ? grow : 0]]) {
+      if (size <= 0) continue;
+      const m = gBones[name].wm, at = (i) => m[i + 4] * -.36 + m[i + 8] * -.36 + m[i + 12];
+      drawSnowball(at(0), at(1), at(2), .55 * size, time * .6);
+    }
+  }
+  if (shelled) {
+    const k = act === "roar" ? clamp((t - GIANT_ROAR_OPEN) / .38, 0, 1) : 1, left = clamp(b.shell / b.shellMax, 0, 1);
+    if (k > 0) {
+      giantLook(1, hit, left < .97 ? clamp(1.05 - left, .08, 1) : 0, 1, .72 + .28 * (1 + 2 * Math.pow(k - 1, 3) + (k - 1) * (k - 1)));
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.enable(gl.CULL_FACE);
+      gl.depthMask(false);
+      drawGiantMesh(giantGL.shell);
+      gl.depthMask(true);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+    }
+  }
+  endGiantPass();
+}
+function drawGiantSnowballs(cam) {
+  if (!rockets.some((r) => r.kind === "frost")) return;
+  beginGiantPass(cam);
+  bindGiantMesh(giantGL.ball);
+  for (const r of rockets) if (r.kind === "frost") drawSnowball(r.x, r.y, r.z, .5, r.age * 5 + r.spin);
+  endGiantPass();
+}
+
+// ── where shots land: legs, chest, arms, head and the crystal on its back ──
+const GIANT_HIT = [
+  [.95, 0, 1.25, -.56, .56, false], [1.04, 1.05, 3.25, -.88, .88, false], [1.66, 1.1, 3.42, -.52, .52, false],
+  [.8, 3.2, 4.62, -.78, .78, true], [.48, 1.68, 3.02, .8, 1.38, true],
+];
+function rayGiant(b, ox, oy, oz, dx, dy, dz, maxT) {
+  const s = Math.sin(b.yaw), c = Math.cos(b.yaw), x = ox - b.pos.x, y = oy - b.pos.y, z = oz - b.pos.z;
+  const lx = c * x - s * z, lz = s * x + c * z, ldx = c * dx - s * dz, ldz = s * dx + c * dz;
+  let best = null;
+  for (const [w, y0, y1, z0, z1, crit] of GIANT_HIT) {
+    const t = rayAABB(lx, y, lz, ldx, dy, ldz, -w, y0, z0, w, y1, z1, maxT);
+    if (t >= 0 && t < maxT && (!best || t < best.t || (t === best.t && crit))) best = { t, crit };
+  }
+  return best;
+}
+
+// ── health bar and face ──
+const GIANT_FACE = (() => {
+  const c = cssColor, W = c(PAL.surface), line = c(shadeColor(GC.blue, .68)), dark = c(GC.navy), cyan = c(GC.cyan), blush = c(PAL.c6);
+  return '<svg viewBox="0 0 32 32" aria-hidden="true">' +
+    '<path d="M9.5 9 8 2.6l4 2.9L16 .8l4 4.7 4-2.9L22.5 9z" fill="' + c(mixColor(GC.cyan, PAL.surface, .35)) + '" stroke="' + line + '" stroke-width="1.3" stroke-linejoin="round"/>' +
+    '<path d="M6 27.5h20l1.5 3.7h-23z" fill="' + c(GC.red) + '"/>' +
+    '<rect x="3.6" y="7.6" width="24.8" height="21.2" rx="7.2" fill="' + W + '" stroke="' + line + '" stroke-width="1.3"/>' +
+    '<path d="M4.3 21q11.7 5.5 23.4 0v.8q0 6.3-6.4 6.3H10.7q-6.4 0-6.4-6.3z" fill="' + c(mixColor(PAL.surface, PAL.c3, .36)) + '"/>' +
+    '<g fill="' + dark + '"><rect x="7.3" y="13.4" width="6.8" height="6" rx="1.8"/><rect x="17.9" y="13.4" width="6.8" height="6" rx="1.8"/></g>' +
+    '<g fill="' + cyan + '"><rect x="9.7" y="15" width="3.3" height="3.5" rx=".8"/><rect x="19" y="15" width="3.3" height="3.5" rx=".8"/></g>' +
+    '<path d="m5.9 11.3 9 3M26.1 11.3l-9 3" stroke="' + c(mixColor(PAL.surface, PAL.c3, .24)) + '" stroke-width="3.4" stroke-linecap="round"/>' +
+    '<g fill="' + blush + '"><circle cx="7.2" cy="21.7" r="1.8"/><circle cx="24.8" cy="21.7" r="1.8"/></g>' +
+    '<path d="M10.6 22.3h10.8v2.7H10.6z" fill="' + dark + '"/><path d="m11.4 25 .9-3 .9 3zM18.8 25l.9-3 .9 3z" fill="' + W + '"/></svg>';
+})();
+const giantBar = $("giantBar"), giantFill = $("giantFill"), giantLag = $("giantLag"), giantIce = $("giantIce"), giantState = $("giantState"), giantTime = $("giantTime");
+$("giantFace").innerHTML = GIANT_FACE;
+for (const [name, color] of Object.entries({
+  navy: GC.deep, dark: shadeColor(GC.deep, .5), line: mixColor(GC.deep, PAL.c3, .5), text: mixColor(PAL.surface, PAL.c3, .25), ice: GC.cyan,
+  hi: mixColor(PAL.c1, PAL.surface, .25), mid: GC.red, low: GC.scarf[2], lag: mixColor(PAL.surface, PAL.c1, .25),
+})) stage.style.setProperty("--giant-" + name, cssColor(color));
+let giantLagV = 1;
+function updateGiantBar(dt) {
+  const b = players.find((p) => p.boss);
+  hud.classList.toggle("is-boss", !!b);
+  giantBar.hidden = !b;
+  if (!b) return;
+  const left = clamp(b.hp / b.maxHp, 0, 1), iced = b.shell > 0 && b.alive && !(b.act === "roar" && b.actT < GIANT_ROAR_OPEN);
+  giantLagV = giantLagV < left || state === "countdown" ? left : Math.max(left, giantLagV - dt * (.05 + (giantLagV - left) * 1.6));
+  giantFill.style.transform = "scaleX(" + left.toFixed(4) + ")";
+  giantLag.style.transform = "scaleX(" + giantLagV.toFixed(4) + ")";
+  giantIce.style.transform = "scaleX(" + (iced ? Math.max(.02, b.shell / b.shellMax) : 0).toFixed(4) + ")";
+  giantBar.classList.toggle("is-iced", iced);
+  giantBar.dataset.act = state === "playing" || state === "roundover" ? b.act : "";
+  const text = iced ? "Break the ice!" : b.act === "dizzy" && b.alive ? "Dizzy! Hit it now" : Math.ceil(left * 100) + "%";
+  if (giantState.textContent !== text) giantState.textContent = text;
+  giantTime.textContent = hudTimer.textContent;
+  giantTime.classList.toggle("is-low", hudTimer.classList.contains("is-low"));
+}
+
+// ─────────────────────────────────────────────────────────────
 //  Drawing: pickups, characters, viewmodel
 // ─────────────────────────────────────────────────────────────
 function drawPickups() {
@@ -6085,17 +7020,15 @@ const BOT_GUNS = {
   shorty: { color: PAL.c1, len: 0.55, thick: 0.2 },
 };
 function drawOneCharacter(p) {
-  const sc = p.scale || 1;
-  const isBoss = !!p.boss;
   const flash = clamp(p.hitFlash / 0.22, 0, 1) * 0.65;
   const tint = (col) => (flash > 0.01 ? mixColor(col, PAL.surface, flash) : col);
-  const teamCol = isBoss ? PAL.c3 : (p.team === "blue" ? PAL.c3 : PAL.c1);
+  const teamCol = p.team === "blue" ? PAL.c3 : PAL.c1;
   const yaw = p.yaw;
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const box = (lx, ly, lz, sx, syy, sz, color, opts) => {
-    const wx = p.pos.x + (cy * lx + sy * lz) * sc;
-    const wz = p.pos.z + (-sy * lx + cy * lz) * sc;
-    drawBox(wx, p.pos.y + ly * sc, wz, sx * sc, syy * sc, sz * sc, tint(color), yaw, 0, 0, {
+    const wx = p.pos.x + (cy * lx + sy * lz);
+    const wz = p.pos.z + (-sy * lx + cy * lz);
+    drawBox(wx, p.pos.y + ly, wz, sx, syy, sz, tint(color), yaw, 0, 0, {
       outline: !opts || opts.outline !== false,
       unlit: !!(opts && opts.unlit),
     });
@@ -6106,53 +7039,43 @@ function drawOneCharacter(p) {
   // legs + shoes
   for (const side of [-1, 1]) {
     const lz = (side === 1 ? swing : -swing) * 0.95;
-    box(side * 0.17, bobY + 0.29, lz, 0.22, 0.56, 0.26, isBoss ? PAL.c3 : PAL.c2);
-    box(side * 0.17, bobY + 0.08, lz - 0.04, 0.25, 0.15, 0.35, isBoss ? PAL.c5 : PAL.ink, { outline: false });
+    box(side * 0.17, bobY + 0.29, lz, 0.22, 0.56, 0.26, PAL.c2);
+    box(side * 0.17, bobY + 0.08, lz - 0.04, 0.25, 0.15, 0.35, PAL.ink, { outline: false });
   }
   // torso + emblem + backpack
   box(0, bobY + 0.93, 0, 0.64, 0.62, 0.4, teamCol);
-  box(0, bobY + 0.99, -0.215, 0.24, 0.24, 0.055, isBoss ? PAL.c6 : PAL.surface);
-  box(0, bobY + 0.95, 0.27, 0.42, 0.46, 0.2, isBoss ? PAL.c5 : teamCol);
+  box(0, bobY + 0.99, -0.215, 0.24, 0.24, 0.055, PAL.surface);
+  box(0, bobY + 0.95, 0.27, 0.42, 0.46, 0.2, teamCol);
   // arms
   for (const side of [-1, 1]) {
     const az = (side === 1 ? -swing : swing) * 0.8;
     const armY = side === 1 ? bobY + 0.97 : bobY + 0.92;
     const lx = side * 0.42, lz = side === 1 ? -0.2 + az * 0.4 : az;
-    box(lx, armY, lz, 0.18, 0.5, 0.22, isBoss ? PAL.c6 : PAL.surface);
-    if (isBoss) box(side * 0.56, armY - 0.42, lz - 0.05, 0.36, 0.36, 0.36, PAL.c3);
+    box(lx, armY, lz, 0.18, 0.5, 0.22, PAL.surface);
   }
   // head + visor + cap
-  box(0, bobY + 1.49, 0, 0.52, 0.46, 0.5, isBoss ? PAL.surface : PAL.c2);
+  box(0, bobY + 1.49, 0, 0.52, 0.46, 0.5, PAL.c2);
   box(0, bobY + 1.5, -0.255, 0.38, 0.13, 0.05, PAL.ink, { outline: false });
-  if (isBoss) {
-    box(-0.12, bobY + 1.56, -0.28, 0.1, 0.1, 0.05, PAL.c2, { unlit: true, outline: false });
-    box(0.12, bobY + 1.56, -0.28, 0.1, 0.1, 0.05, PAL.c2, { unlit: true, outline: false });
-    box(0, bobY + 1.9, 0, 0.22, 0.34, 0.22, PAL.c3);
-    box(-0.24, bobY + 1.8, 0.02, 0.14, 0.24, 0.14, PAL.c6);
-    box(0.24, bobY + 1.8, 0.02, 0.14, 0.24, 0.14, PAL.c6);
-  } else {
-    box(0, bobY + 1.79, 0.02, 0.2, 0.14, 0.2, teamCol);
-  }
+  box(0, bobY + 1.79, 0.02, 0.2, 0.14, 0.2, teamCol);
   // toy blaster held in front
-  if (!isBoss) {
-    const wdef = WEAPONS[p.weapon] || {};
-    const gd = BOT_GUNS[p.weapon] || BOT_GUNS[wdef.gun || "ar"] || BOT_GUNS.ar;
-    const gunCol = gd.color, gunLen = gd.len, gunThick = gd.thick;
-    const aimPitch = clamp(p.pitch, -0.8, 0.8);
-    const kick = p.recoilAnim * 0.12;
-    const gx = p.pos.x + (cy * 0.32 + sy * (-0.5 + kick)) * sc;
-    const gz = p.pos.z + (-sy * 0.32 + cy * (-0.5 + kick)) * sc;
-    drawBox(gx, p.pos.y + (bobY + 1.0 + Math.sin(aimPitch) * 0.1) * sc, gz, gunThick * sc, gunThick * sc, gunLen * sc, tint(gunCol), yaw, aimPitch * 0.65, 0, { outline: true });
-    if (p.muzzleFlash > 0) {
-      const mx = p.pos.x + (cy * 0.32 + sy * (-0.5 + kick - gunLen / 2 - 0.16)) * sc;
-      const mz = p.pos.z + (-sy * 0.32 + cy * (-0.5 + kick - gunLen / 2 - 0.16)) * sc;
-      drawBox(mx, p.pos.y + (bobY + 1.0 + Math.sin(aimPitch) * 0.55) * sc, mz, 0.3 * sc, 0.3 * sc, 0.3 * sc, PAL.c2, yaw, 0.6, 0.4, { unlit: true, outline: false });
-    }
+  const wdef = WEAPONS[p.weapon] || {};
+  const gd = BOT_GUNS[p.weapon] || BOT_GUNS[wdef.gun || "ar"] || BOT_GUNS.ar;
+  const gunCol = gd.color, gunLen = gd.len, gunThick = gd.thick;
+  const aimPitch = clamp(p.pitch, -0.8, 0.8);
+  const kick = p.recoilAnim * 0.12;
+  const gx = p.pos.x + (cy * 0.32 + sy * (-0.5 + kick));
+  const gz = p.pos.z + (-sy * 0.32 + cy * (-0.5 + kick));
+  drawBox(gx, p.pos.y + (bobY + 1.0 + Math.sin(aimPitch) * 0.1), gz, gunThick, gunThick, gunLen, tint(gunCol), yaw, aimPitch * 0.65, 0, { outline: true });
+  if (p.muzzleFlash > 0) {
+    const mx = p.pos.x + (cy * 0.32 + sy * (-0.5 + kick - gunLen / 2 - 0.16));
+    const mz = p.pos.z + (-sy * 0.32 + cy * (-0.5 + kick - gunLen / 2 - 0.16));
+    drawBox(mx, p.pos.y + (bobY + 1.0 + Math.sin(aimPitch) * 0.55), mz, 0.3, 0.3, 0.3, PAL.c2, yaw, 0.6, 0.4, { unlit: true, outline: false });
   }
 }
 
 function drawCharacterModels(cam) {
   for (const p of players) {
+    if (p.boss) { if (p.alive || p.act === "fall") drawFrostGiant(p, cam); continue; }
     if (p.isPlayer || !p.alive) continue;
     if (cam.mode === "spectate" && p.id === spectateId) continue;
     drawOneCharacter(p);
@@ -6422,6 +7345,7 @@ function render() {
     drawPickups();
     if (players.length) drawCharacterModels(cam);
     drawRockets();
+    drawGiantSnowballs(cam);
     drawTracers();
     drawParticles();
   }
@@ -6519,7 +7443,7 @@ function init() {
     get catalog() { return WEAPON_CATALOG; },
     startMatch, goMenu, pauseGame, resumeGame, finishMatch, endRound, findPath,
     chooseWeapon, chooseLocker, syncMenuSelection, switchHubTab, addKeys, addStars, bumpTask,
-    applyDamage, killCharacter, givePlayerPrimary, updateBoss, makeBoss, saveProfile, loadProfile,
+    applyDamage, killCharacter, givePlayerPrimary, updateBoss, makeBoss, setBossAct, saveProfile, loadProfile,
     firePlayerWeapon, startReload, switchSlot, doMelee, throwGrenade,
     get rocketKinds() { return ROCKET_KINDS; },
     get vmParts() { return VM_PARTS; },
