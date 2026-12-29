@@ -196,7 +196,7 @@ const shade = (a, k) => a.map((v) => v * k);
 const css = (c) => `rgb(${c.map((v) => Math.round(clamp(v, 0, 1) * 255)).join()})`;
 const W = token("--surface"), INK = token("--ink"), SOFT = token("--ink-soft"), PAPER = token("--paper-line");
 const [RED, SUN, SKY, LEAF, GRAPE, PINK] = [1, 2, 3, 4, 5, 6].map((i) => token("--c" + i));
-const BROWN = mix(mix(RED, SUN, 0.45), INK, 0.6), GRASS = mix(shade(LEAF, 0.82), SUN, 0.12), STONE = mix(SOFT, W, 0.35);
+const BROWN = mix(mix(RED, SUN, 0.45), INK, 0.6), STONE = mix(SOFT, W, 0.35);
 
 // ─── World ──────────────────────────────────────────────────
 const N = 256, H = 40, SEA = 12, CH = 16;
@@ -276,9 +276,26 @@ function loadWorld() { buildWorld(); for (const [i, b] of Object.entries(save.ed
 // ─── Drawing: programs ──────────────────────────────────────
 const canvas = $("view");
 const gl = canvas.getContext("webgl", { antialias: true, alpha: false });
+// Shared by everything you see: sky color, sunlight, shadows, far-away haze and camera look.
+const LIGHT = `precision highp float;
+  uniform vec3 uEye, uSun, uSunCol, uZen, uHor, uGlow, uAmb, uBounce; uniform vec2 uFar; uniform sampler2D uShade; uniform mat4 uLM; uniform float uShadeOn, uTime;
+  float h31(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+  float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 e = vec2(0., 1.);
+    return mix(mix(mix(h31(i), h31(i + e.yxx), f.x), mix(h31(i + e.xyx), h31(i + e.yyx), f.x), f.y), mix(mix(h31(i + e.xxy), h31(i + e.yxy), f.x), mix(h31(i + e.xyy), h31(i + e.yyy), f.x), f.y), f.z); }
+  vec3 skyCol(vec3 d) { float s = max(dot(d, uSun), 0.); return mix(uHor, uZen, pow(clamp(d.y, 0., 1.), .55)) + uGlow * (pow(s, 6.) * .22 + pow(s, 48.) * .4); }
+  vec3 tone(vec3 c) { c *= .82; c = clamp(c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14), 0., 1.); return pow(c, vec3(1. / 2.2)); }
+  float sunlit(vec3 p, vec3 n) {
+    if (uShadeOn < .5) return 1.;
+    vec3 q = (uLM * vec4(p + n * .07, 1.)).xyz * .5 + .5; vec2 e = abs(q.xy - .5); float edge = smoothstep(.42, .49, max(e.x, e.y));
+    if (edge >= 1. || q.z > 1.) return 1.;
+    float s = 0.; for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) s += step(q.z - .0007, texture2D(uShade, q.xy + vec2(float(i), float(j)) * .0006).r);
+    return mix(s / 9., 1., edge);
+  }
+  vec3 haze(vec3 c, vec3 p) { vec3 v = p - uEye; float d = length(v), f = clamp((d - uFar.x) / (uFar.y - uFar.x), 0., 1.); return mix(c, skyCol(v / d), max(f * f * (3. - 2. * f), 1. - exp(-d * .0028))); }
+`;
 function program(vs, fs, attrs) {
   const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, "precision mediump float;" + fs]]) {
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
     const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
     gl.attachShader(p, s);
@@ -289,78 +306,178 @@ function program(vs, fs, attrs) {
   for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
   return { p, u };
 }
-let land, thing, atlas, cubeBuf, quadIndex, seaBuf;
-const chunks = [], SEE = 84;
+let land, thing, water, heaven, landDark, thingDark, atlas, cubeBuf, roundBuf, skyBuf, quadIndex, seaBuf, shadeMap = null;
+const ROUND = 6 * 25 * 6, SHADE_PX = 2048, SHADE_FAR = 46;
+const chunks = [], SEE = 100;
 let nearby = [];
 function initGL() {
-  land = program(`attribute vec3 aPos; attribute vec2 aUv; attribute float aLight; uniform mat4 uVP; uniform vec3 uMove; varying vec2 vUv; varying float vL; varying float vD;
-    void main() { gl_Position = uVP * vec4(aPos + uMove, 1.); vUv = aUv; vL = aLight; vD = gl_Position.w; }`,
-    `varying vec2 vUv; varying float vL; varying float vD; uniform sampler2D uTex; uniform vec3 uTint; uniform vec3 uFog; uniform vec2 uFar; uniform float uAlpha;
-    void main() { vec4 t = texture2D(uTex, vUv); if (t.a < .4) discard; gl_FragColor = vec4(mix(t.rgb * vL * uTint, uFog, clamp((vD - uFar.x) / (uFar.y - uFar.x), 0., 1.)), uAlpha); }`, ["aPos", "aUv", "aLight"]);
-  thing = program(`attribute vec3 aPos; attribute vec3 aN; uniform mat4 uVP; uniform mat4 uM; uniform vec3 uSize; varying vec3 vP; varying vec3 vN; varying vec3 vL; varying float vD;
-    void main() { gl_Position = uVP * uM * vec4(aPos, 1.); vP = aPos * uSize * 16.; vL = aN; vN = normalize(mat3(uM[0].xyz, uM[1].xyz, uM[2].xyz) * aN); vD = gl_Position.w; }`,
-    `varying vec3 vP; varying vec3 vN; varying vec3 vL; varying float vD; uniform vec3 uColor; uniform vec3 uTint; uniform vec3 uFog; uniform vec2 uFar; uniform vec4 uFlash; uniform float uPlain;
+  // aKind: 0-5 = side of a block, +10 = leaves, 20/21 = bottom/top of a plant
+  const landVS = `precision highp float; attribute vec3 aPos; attribute vec2 aUv; attribute float aLight; attribute float aKind; uniform mat4 uVP; uniform float uTime; varying vec2 vUv; varying float vL; varying float vKind; varying vec3 vP;
     void main() {
-      vec3 c = uColor;
-      if (uPlain < .5) {
-        vec3 q = floor(vP - vL * .5 + .001); float h = fract(sin(dot(q, vec3(12.99, 78.23, 37.72))) * 4375.85);
-        c *= (.88 + .2 * h) * (.7 + .3 * vN.y + .12 * abs(vN.x)) * uTint;
+      vec3 p = aPos; float wind = sin(uTime * 1.7 + p.x * .7 + p.z * .5) + .5 * sin(uTime * 3.9 + p.x * 1.9 + p.y);
+      if (aKind > 20.5) p.xz += wind * vec2(.07, .04); else if (aKind > 9.5 && aKind < 19.) p += wind * vec3(.018, .008, .012);
+      gl_Position = uVP * vec4(p, 1.); vUv = aUv; vL = aLight; vKind = aKind; vP = p;
+    }`, landIn = ["aPos", "aUv", "aLight", "aKind"];
+  land = program(landVS, LIGHT + `varying vec2 vUv; varying float vL; varying float vKind; varying vec3 vP; uniform sampler2D uTex; uniform float uHand;
+    float lum(vec2 d) { vec4 t = texture2D(uTex, vUv + d); return dot(t.rgb, vec3(.35, .5, .15)); }
+    void main() {
+      vec4 t = texture2D(uTex, vUv); if (t.a < .45) discard;
+      vec3 c = pow(t.rgb / t.a, vec3(2.2)), v = uEye - vP; float far = length(v); v /= far;
+      float plant = step(19., vKind), leaf = step(9.5, vKind), f = floor(mod(vKind + .5, 10.));
+      vec3 n = vec3(0., 1., 0.), a = vec3(1., 0., 0.), b = vec3(0., -1., 0.);
+      if (plant < .5) {
+        if (f < .5) b = vec3(0., 0., 1.); else if (f < 1.5) { n = vec3(0., -1., 0.); b = vec3(0., 0., -1.); }
+        else if (f < 2.5) { n = vec3(1., 0., 0.); a = vec3(0., 0., -1.); } else if (f < 3.5) { n = vec3(-1., 0., 0.); a = vec3(0., 0., 1.); }
+        else if (f < 4.5) n = vec3(0., 0., 1.); else { n = vec3(0., 0., -1.); a = vec3(-1., 0., 0.); }
       }
-      c = mix(c, uFlash.rgb, uFlash.a);
-      gl_FragColor = vec4(mix(c, uFog, clamp((vD - uFar.x) / (uFar.y - uFar.x), 0., 1.)), 1.);
+      vec3 flat_ = n;
+      float near = 1. - smoothstep(8., 30., far);
+      if (plant < .5 && near > 0.) { vec2 e = vec2(1. / 2048., 1. / 1024.); n = normalize(n - near * 2.2 * (a * (lum(vec2(e.x, 0.)) - lum(vec2(-e.x, 0.))) + b * (lum(vec2(0., e.y)) - lum(vec2(0., -e.y))))); }
+      if (uHand > .5) { float s = sunlit(uEye + uSun, vec3(0.)); gl_FragColor = vec4(tone(c * (uAmb + uSunCol * s * max(dot(n, normalize(vec3(.3, .8, .5))), 0.) * .8)), 1.); return; }
+      // Big soft patches, so the ground never looks like the same tile again and again
+      float big = n3(vP * .19) * .6 + n3(vP * .83 + 7.) * .4; c *= mix(vec3(.72, .78, .8), vec3(1.22, 1.14, 1.02), big);
+      float s = sunlit(vP, flat_), d = max(dot(n, uSun), 0.); d = mix(d, .35 + .5 * d, leaf);
+      vec3 l = mix(uBounce, uAmb, n.y * .5 + .5) * vL * vL + uSunCol * d * s;
+      l += uSunCol * leaf * s * .3 * pow(max(dot(-v, uSun), 0.), 3.);
+      float deep = 12.88 - vP.y;
+      if (deep > 0.) { float w = n3(vec3(vP.xz * 1.6 + uTime * .3, uTime * .6)); l += uSunCol * .5 * s * pow(1. - abs(w * 2. - 1.), 6.); c *= exp(-min(deep, 6.) * vec3(.55, .2, .14)) * .8; }
+      gl_FragColor = vec4(tone(haze(c * l, vP)), 1.);
+    }`, landIn);
+  landDark = program(landVS, `precision mediump float; varying vec2 vUv; uniform sampler2D uTex; void main() { if (texture2D(uTex, vUv).a < .45) discard; gl_FragColor = vec4(1.); }`, landIn);
+  // Things are boxes with round edges. uH = half size, uR = how round.
+  const thingVS = `precision highp float; attribute vec3 aPos; attribute vec3 aN; uniform mat4 uVP; uniform mat4 uM; uniform vec3 uH; uniform float uR; varying vec3 vQ; varying vec3 vN; varying vec3 vP;
+    void main() { vQ = aPos * (uH - uR) + aN * uR; vec4 p = uM * vec4(vQ, 1.); vP = p.xyz; vN = mat3(uM[0].xyz, uM[1].xyz, uM[2].xyz) * aN; gl_Position = uVP * p; }`;
+  thing = program(thingVS, LIGHT + `varying vec3 vQ; varying vec3 vN; varying vec3 vP; uniform vec3 uColor; uniform vec4 uFlash; uniform float uPlain, uShine, uHand;
+    void main() {
+      if (uPlain > .5) { gl_FragColor = vec4(uColor, 1.); return; }
+      vec3 c = pow(uColor, vec3(2.2)), n = normalize(vN), v = normalize(uHand > .5 ? -vP : uEye - vP), sun = uHand > .5 ? normalize(vec3(.3, .8, .5)) : uSun;
+      float fur = n3(vQ * vec3(70., 26., 70.) + 9.) * .55 + n3(vQ * 11.) * .45;
+      c *= mix(.6 + .75 * fur, .9 + .2 * fur, min(uShine * 2., 1.));
+      n = normalize(n + (1. - uShine) * .35 * (fur - .5) * vec3(.6, 1., .6));
+      float s = uHand > .5 ? sunlit(uEye + uSun, vec3(0.)) : sunlit(vP, normalize(vN));
+      vec3 l = mix(uBounce, uAmb, n.y * .5 + .5) + uSunCol * s * max(dot(n, sun) * .88 + .12, 0.), r = c * l;
+      float rim = pow(1. - max(dot(n, v), 0.), 3.); r += uAmb * rim * .16;
+      r += uShine * (skyCol(reflect(-v, n)) * (.12 + .5 * rim) + uSunCol * s * pow(max(dot(n, normalize(v + sun)), 0.), 70.) * .9);
+      if (uShine < 0.) r = c * 2.2;
+      r = mix(r, pow(uFlash.rgb, vec3(2.2)) * (uAmb + uSunCol * .4), uFlash.a);
+      gl_FragColor = vec4(tone(uHand > .5 ? r : haze(r, vP)), 1.);
     }`, ["aPos", "aN"]);
-  const v = [];
-  for (const [n, a, b] of [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]])
-    for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) v.push(...n.map((k, i) => (k + a[i] * s + b[i] * t) / 2), ...n);
-  cubeBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+  thingDark = program(thingVS, "precision mediump float; void main() { gl_FragColor = vec4(1.); }", ["aPos", "aN"]);
+  water = program(`precision highp float; attribute vec3 aPos; uniform mat4 uVP; varying vec3 vP; void main() { vP = aPos; gl_Position = uVP * vec4(aPos, 1.); }`, LIGHT + `varying vec3 vP; uniform vec3 uDeep;
+    float wave(vec2 p) { return n3(vec3(p * .55 + uTime * .22, uTime * .35)) * .6 + n3(vec3(p * 1.7 - uTime * .35, uTime * .6)) * .28 + n3(vec3(p * 4.3 + uTime * .5, uTime)) * .12; }
+    void main() {
+      vec3 v = uEye - vP; float far = length(v); v /= far; vec2 e = vec2(.08, 0.); float h = wave(vP.xz), calm = 1. / (1. + far * .05);
+      vec3 n = normalize(vec3((h - wave(vP.xz + e.xy)) * 4. * calm, 1., (h - wave(vP.xz + e.yx)) * 4. * calm)); if (v.y < 0.) n = -n;
+      float s = sunlit(vP, vec3(0., 1., 0.)), f = .03 + .97 * pow(1. - clamp(dot(n, v), 0., 1.), 5.); vec3 r = reflect(-v, n); r.y = abs(r.y);
+      vec3 c = mix(uDeep * (uAmb + uSunCol * .35 * (.4 + .6 * s)), skyCol(r), f) + uSunCol * s * pow(max(dot(n, normalize(v + uSun)), 0.), 380.) * 5.;
+      gl_FragColor = vec4(tone(haze(c, vP)), clamp(mix(.6, 1., f * 1.4) + smoothstep(uFar.x, uFar.y, far), 0., 1.));
+    }`, ["aPos"]);
+  heaven = program(`precision highp float; attribute vec2 aPos; uniform vec3 uRight, uUp, uAhead; varying vec3 vD; void main() { vD = uAhead + aPos.x * uRight + aPos.y * uUp; gl_Position = vec4(aPos, 1., 1.); }`, LIGHT + `varying vec3 vD; uniform float uNight, uMoon, uDrift;
+    float puffy(vec3 p) { float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * n3(p); p = p * 2.03 + 11.; a *= .5; } return s; }
+    void main() {
+      vec3 d = normalize(vD), c = skyCol(d); float s = dot(d, uSun);
+      if (uNight > .05 && d.y > 0.) { vec3 g = d * 130.; float k = h31(floor(g)); c += step(.9965, k) * smoothstep(.45, .05, length(fract(g) - .5)) * uNight * (.4 + .6 * fract(k * 7919.)) * smoothstep(0., .2, d.y); }
+      if (uMoon > .5) { float m = smoothstep(.99885, .99905, s); c = mix(c, vec3(.95, .97, 1.) * (.55 + .6 * n3(d * 60.)), m); } else c += uSunCol * smoothstep(.9991, .9996, s) * 7.;
+      if (d.y > .01) {
+        vec3 p = vec3(d.xz / (d.y + .14) * 1.15 + uDrift, uDrift * .5); float a = puffy(p), b = puffy(p + vec3(uSun.xz * .22, 0.));
+        float thick = smoothstep(.5, .72, a), lit = clamp(1. - (b - .42) * 2.1, .25, 1.);
+        c = mix(c, uAmb * .75 + (uSunCol * .38 + uGlow * .3 * pow(max(s, 0.), 8.)) * lit, thick * .92 * smoothstep(.02, .24, d.y));
+      }
+      gl_FragColor = vec4(tone(c) + (h31(vec3(gl_FragCoord.xy, 1.)) - .5) / 200., 1.);
+    }`, ["aPos"]);
+  const box = [], soft = [], T = (d) => Math.tan(d * Math.PI / 180), put = (to, n, a, b, s, t, p, q) => { const l = Math.hypot(1, p, q); to.push(...n.map((k, i) => k + a[i] * s + b[i] * t), ...n.map((k, i) => (k + a[i] * p + b[i] * q) / l)); };
+  const step5 = [[-1, T(-45)], [-1, T(-20)], [-1, 0], [1, 0], [1, T(20)], [1, T(45)]];
+  for (const [n, a, b] of [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]]) {
+    for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) put(box, n, a, b, s, t, 0, 0);
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) for (const [p, q] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const [s, x] = step5[i + p], [t, y] = step5[j + q]; put(soft, n, a, b, s, t, x, y); }
+  }
+  const fill = (v) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); return b; };
+  cubeBuf = fill(box); roundBuf = fill(soft); skyBuf = fill([-1, -1, 3, -1, -1, 3]);
   const idx = new Uint16Array(16383 * 6);
   for (let i = 0; i < 16383; i++) idx.set([0, 1, 2, 0, 2, 3].map((k) => i * 4 + k), i * 6);
   quadIndex = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadIndex); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  // The map of what the sun can see. Everything else is in the shadow.
+  if (gl.getExtension("WEBGL_depth_texture") && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= SHADE_PX) {
+    const tex = (format, type) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, format, SHADE_PX, SHADE_PX, 0, format, type, null); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+    const color = tex(gl.RGBA, gl.UNSIGNED_BYTE), depth = tex(gl.DEPTH_COMPONENT, gl.UNSIGNED_INT), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) shadeMap = { fb, depth };
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
   atlas = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, atlas);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paintAtlas());
   gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const sharp = gl.getExtension("EXT_texture_filter_anisotropic"); if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadeMap ? shadeMap.depth : atlas); gl.activeTexture(gl.TEXTURE0);
   // The sea and the sand under it, all around the island
   const s = [], far = 110;
   for (const [x0, z0, x1, z1] of [[-far, -far, N + far, 0], [-far, N, N + far, N + far], [-far, 0, 0, N], [N, 0, N + far, N]])
-    for (const [y, tile, l] of [[6, 4, 0.7], [SEA + 0.88, 8, 1]]) { const u = (tile % 8 + 0.5) / 8, w = (Math.floor(tile / 8) + 0.5) / 8; for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x1, z0]]) s.push(x, y, z, u, w, l); }
-  seaBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, seaBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(s), gl.STATIC_DRAW);
+    for (const [y, tile] of [[6, 4], [SEA + 0.88, 4]]) { const u = (tile % 8 + 0.5) / 8, w = (Math.floor(tile / 8) + 0.5) / 4; for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x1, z0]]) s.push(x, y, z, u, w, 1, 0); }
+  seaBuf = fill(s);
   gl.enable(gl.DEPTH_TEST);
 }
 
-// ─── Pixel pictures for the blocks ──────────────────────────
+// ─── Pictures for the blocks ────────────────────────────────
+// Every picture is 128 dots wide and sits in the middle of a 256 cell, with more of itself around it.
 let atlasCanvas;
+const EARTH = mix(BROWN, SOFT, 0.3), TURF = mix(shade(LEAF, 0.6), mix(SUN, BROWN, 0.5), 0.28), TREE = mix(shade(LEAF, 0.46), mix(SUN, BROWN, 0.5), 0.2), DUNE = mix(PAPER, mix(SUN, BROWN, 0.4), 0.42), GREY = mix(STONE, SKY, 0.06);
 function paintAtlas() {
-  const c = atlasCanvas = document.createElement("canvas"); c.width = c.height = 128;
-  const g = c.getContext("2d");
-  const tile = (t, fn) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const col = fn(x, y, hash(x, y, t + 20)); if (col) { g.fillStyle = css(col); g.fillRect(t % 8 * 16 + x, Math.floor(t / 8) * 16 + y, 1, 1); } } };
-  const grain = (col, k) => (x, y, r) => shade(col, 1 - k / 2 + k * r);
-  const dirt = (x, y, r) => shade(BROWN, r > 0.86 ? 1.5 : 1 + r * 0.32);
-  tile(0, grain(GRASS, 0.24));
-  tile(1, (x, y, r) => y < 3 + hash(x, 3) * 3 ? shade(GRASS, 0.88 + r * 0.24) : dirt(x, y, r));
-  tile(2, dirt);
-  tile(3, (x, y, r) => shade(STONE, (hash(x >> 2, y >> 1, 5) > 0.7 ? 0.86 : 1) * (0.93 + r * 0.14)));
-  tile(4, grain(mix(PAPER, SUN, 0.28), 0.12));
-  tile(5, (x, y, r) => shade(BROWN, (x % 4 === 0 ? 0.66 : 0.92) + r * 0.2));
-  tile(6, (x, y, r) => { const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)); return d > 7 ? shade(BROWN, 0.8) : mix(mix(BROWN, SUN, 0.42), INK, Math.floor(d) % 2 ? 0.16 : 0.02 + r * 0.05); });
-  tile(7, (x, y, r) => shade(GRASS, r > 0.8 ? 0.42 : 0.6 + r * 0.26));
-  tile(8, (x, y, r) => mix(shade(SKY, 0.8), GRAPE, 0.12 + r * 0.05));
-  tile(9, (x, y, r) => shade(INK, 0.7 + r * 1.6));
-  tile(10, (x, y, r) => mix(W, SKY, r * 0.12));
-  tile(11, (x, y, r) => y < 4 + hash(x, 5) * 3 ? mix(W, SKY, r * 0.14) : dirt(x, y, r));
-  for (let i = 0; i < 5; i++) tile(16 + i, (x, y) => { const d = Math.hypot(x - 7.5, y - 7.5), a = Math.atan2(y - 7.5, x - 7.5); return d < 2.5 + i * 1.8 && Math.abs(Math.sin(a * 2.5 + Math.sin(d * 1.1) * 0.7)) < 0.2 + 0.7 / (d + 1) ? INK : null; });
+  const S = 128, c = atlasCanvas = document.createElement("canvas"); c.width = S * 16; c.height = S * 8;
+  const out = c.getContext("2d");
+  // Noise that fits together at the edges
+  const tn = (u, v, p, q, s) => { const x = u * p, y = v * q, i = Math.floor(x), j = Math.floor(y), a = smooth(0, 1, x - i), b = smooth(0, 1, y - j), k = (i, j) => hash((i % p + p) % p, (j % q + q) % q, s); return lerp(lerp(k(i, j), k(i + 1, j), a), lerp(k(i, j + 1), k(i + 1, j + 1), a), b); };
+  const fbm = (u, v, p, q, s, n = 4) => { let t = 0, a = 0.53; for (let i = 0; i < n; i++) { t += a * tn(u, v, p << i, q << i, s + i); a *= 0.5; } return t; };
+  const tile = (t, dots, draw, edge) => {
+    const m = document.createElement("canvas"); m.width = m.height = S; const g = m.getContext("2d");
+    if (dots) { const im = g.createImageData(S, S); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const col = dots(x / S, y / S, hash(x, y, t + 20)); if (col) { const i = (y * S + x) * 4; for (let k = 0; k < 3; k++) im.data[i + k] = clamp(col[k], 0, 1) * 255; im.data[i + 3] = 255; } } g.putImageData(im, 0, 0); }
+    // around() paints the same thing at all sides, so the edges match
+    if (draw) draw(g, (x, y, fn) => { for (const ox of [-S, 0, S]) for (const oy of edge ? [0] : [-S, 0, S]) if (x + ox > -24 && x + ox < S + 24 && y + oy > -24 && y + oy < S + 24) { g.save(); g.translate(x + ox, y + oy); fn(); g.restore(); } });
+    const X = t % 8 * 256, Y = Math.floor(t / 8) * 256; out.save(); out.beginPath(); out.rect(X, Y, 256, 256); out.clip();
+    if (edge === "alone") out.drawImage(m, X + 64, Y + 64);
+    else for (let i = 0; i < 3; i++) { const x = X + 64 + (i - 1) * S; if (edge) { out.drawImage(m, 0, 0, S, 1, x, Y, S, 65); out.drawImage(m, 0, S - 1, S, 1, x, Y + 191, S, 65); out.drawImage(m, x, Y + 64); } else for (let j = 0; j < 3; j++) out.drawImage(m, x, Y + 64 + (j - 1) * S); }
+    out.restore();
+  };
+  const h = (i, k) => hash(i, k, 77);
+  const dirt = (u, v, r) => { const f = fbm(u, v, 5, 5, 1); return shade(EARTH, 0.5 + f * 0.85 + (r - 0.5) * 0.16); };
+  const stones = (n, k) => (g, around) => { for (let i = 0; i < n; i++) { const w = 1.5 + h(i, k) * 3.5, col = shade(mix(EARTH, GREY, 0.3 + h(i, k + 1) * 0.6), 0.75 + h(i, k + 2) * 0.5); around(h(i, k + 3) * S, h(i, k + 4) * S, () => { g.rotate(h(i, k + 5) * 6); g.fillStyle = css(shade(col, 0.4)); g.beginPath(); g.ellipse(0.6, 1, w + 0.6, w * 0.7 + 0.6, 0, 0, TAU); g.fill(); g.fillStyle = css(col); g.beginPath(); g.ellipse(0, 0, w, w * 0.7, 0, 0, TAU); g.fill(); }); } };
+  const blade = (g, l, w, bend, col) => { g.fillStyle = css(col); g.beginPath(); g.moveTo(-w, 0); g.quadraticCurveTo(-w * 0.4 + bend * 0.3, -l * 0.6, bend, -l); g.quadraticCurveTo(w + bend * 0.4, -l * 0.5, w, 0); g.fill(); };
+  const lawn = (g, around, n, top) => { for (let i = 0; i < n; i++) around(h(i, 1) * S, top === undefined ? h(i, 2) * S : top + h(i, 2) * 14, () => { g.rotate(top === undefined ? h(i, 3) * TAU : Math.PI + (h(i, 3) - 0.5) * 0.7); blade(g, 6 + h(i, 4) * 9, 0.9, (h(i, 5) - 0.5) * 6, shade(mix(TURF, mix(SUN, BROWN, 0.4), h(i, 6) * h(i, 7) * 0.5), 0.6 + (i / n) * 0.35 + h(i, 8) * 0.35)); }); };
+  tile(0, (u, v, r) => shade(TURF, 0.5 + fbm(u, v, 4, 4, 9) * 0.4 + r * 0.08), (g, a) => lawn(g, a, 1500));
+  tile(1, dirt, (g, a) => { stones(22, 30)(g, a); g.fillStyle = css(shade(TURF, 0.7)); g.fillRect(0, 0, S, 8); lawn(g, a, 420, 0); }, "sides");
+  tile(2, dirt, stones(42, 30));
+  tile(3, (u, v, r) => { const a = fbm(u, v, 3, 5, 40, 5), crack = Math.abs(fbm(u, v, 4, 4, 50) - 0.5), layer = Math.abs(fbm(u, v, 2, 7, 60) - 0.48); return shade(mix(GREY, EARTH, clamp(a - 0.45, 0, 1) * 0.7), (0.5 + a * 0.85 + (r - 0.5) * 0.12) * (0.5 + 0.5 * smooth(0, 0.03, crack)) * (0.75 + 0.25 * smooth(0, 0.05, layer))); });
+  tile(4, (u, v, r) => shade(DUNE, 0.86 + 0.07 * Math.sin((v * 7 + fbm(u, v, 3, 3, 70) * 1.6) * TAU) + (r - 0.5) * 0.2 + fbm(u, v, 5, 5, 75) * 0.16));
+  tile(5, (u, v, r) => { const f = Math.abs(fbm(u, v, 9, 2, 80) - 0.5) * 2, k = fbm(u, v, 14, 5, 85); return shade(mix(BROWN, GREY, 0.25 + k * 0.3), 0.3 + smooth(0, 0.3, f) * 0.55 + k * 0.3 + (r - 0.5) * 0.1); });
+  tile(6, (u, v, r) => { const x = u - 0.48, y = v - 0.51, d = Math.hypot(x, y) + (fbm(u, v, 3, 3, 90) - 0.5) * 0.05, a = Math.atan2(y, x), w = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)); return w > 0.45 ? shade(mix(BROWN, GREY, 0.3), 0.5 + r * 0.3) : shade(mix(mix(BROWN, PAPER, 0.5), SUN, 0.08), (0.82 + 0.13 * Math.sin(d * 105) + (r - 0.5) * 0.08) * (Math.abs(Math.sin(a * 3.5 + 1)) < 0.03 + d * 0.02 ? 0.72 : 1)); }, null, "sides");
+  tile(7, null, (g, a) => { for (let i = 0; i < 430; i++) a(h(i, 11) * S, h(i, 12) * S, () => { const l = 6 + h(i, 13) * 6, col = shade(mix(TREE, mix(SUN, LEAF, 0.5), h(i, 14) * 0.24), 0.36 + i / 430 * 0.62 + h(i, 15) * 0.26); g.rotate(h(i, 16) * TAU); g.fillStyle = css(col); g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -l * 0.62, l, 0); g.quadraticCurveTo(0, l * 0.62, -l, 0); g.fill(); g.strokeStyle = css(shade(col, 0.72)); g.lineWidth = 0.8; g.beginPath(); g.moveTo(-l, 0); g.lineTo(l * 0.8, 0); g.stroke(); }); });
+  tile(9, (u, v, r) => shade(INK, 0.5 + fbm(u, v, 4, 4, 95) * 1.5 + r * 0.2));
+  const snow = (u, v, r) => shade(mix(W, SKY, 0.05 + fbm(u, v, 3, 3, 97) * 0.1), 0.86 + fbm(u, v, 6, 6, 98) * 0.14 + (r > 0.985 ? 0.1 : 0));
+  tile(10, snow);
+  tile(11, (u, v, r) => { const edge = 0.2 + fbm(u, 0.5, 6, 1, 99) * 0.18; return v < edge ? snow(u, v, r) : shade(dirt(u, v, r), 0.65 + 0.35 * smooth(0, 0.06, v - edge)); }, null, "sides");
+  // Plants: grass, a red flower and a yellow flower
+  const tuft = (g, n, k) => { for (let i = 0; i < n; i++) { g.save(); g.translate(S * (0.5 + (h(i, k) - 0.5) * 0.62), S); g.rotate((h(i, k) - 0.5) * 0.8); blade(g, S * (0.35 + h(i, k + 1) * 0.55), 3.2, (h(i, k + 2) - 0.5) * 40, shade(TURF, 0.6 + h(i, k + 3) * 0.6)); g.restore(); } };
+  tile(12, null, (g) => tuft(g, 26, 40), "alone");
+  [RED, SUN].forEach((col, k) => tile(13 + k, null, (g) => {
+    tuft(g, 8, 50 + k * 5);
+    for (const [x, y, s] of [[0.5, 0.3, 1], [0.3, 0.48, 0.75], [0.7, 0.52, 0.7]]) { g.strokeStyle = css(shade(TURF, 0.75)); g.lineWidth = 4; g.beginPath(); g.moveTo(S * 0.5, S); g.quadraticCurveTo(S * 0.5, S * 0.7, S * x, S * y); g.stroke(); for (let i = 0; i < 7; i++) { g.save(); g.translate(S * x, S * y); g.rotate(i / 7 * TAU); g.fillStyle = css(shade(col, 0.72 + (i % 3) * 0.12)); g.beginPath(); g.ellipse(9 * s, 0, 10 * s, 5.5 * s, 0, 0, TAU); g.fill(); g.restore(); } g.fillStyle = css(shade(k ? BROWN : INK, 1)); g.beginPath(); g.arc(S * x, S * y, 5 * s, 0, TAU); g.fill(); }
+  }, "alone"));
+  // Cracks while you dig
+  for (let n = 0; n < 5; n++) tile(16 + n, null, (g) => { g.strokeStyle = css(shade(INK, 0.6)); g.lineCap = "round"; for (let i = 0; i < 7; i++) { let x = S / 2, y = S / 2, a = i / 7 * TAU + h(i, 61); g.lineWidth = 3.6 - n * 0.1; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 2 + n * 2; k++) { a += (h(i * 9 + k, 62) - 0.5) * 1.5; x += Math.cos(a) * 8; y += Math.sin(a) * 8; g.lineTo(x, y); if (k === 2) { const b = a + 1; g.lineTo(x + Math.cos(b) * 12, y + Math.sin(b) * 12); g.moveTo(x, y); } } g.stroke(); } }, "alone");
   return c;
 }
 
 // ─── Turning blocks into shapes ─────────────────────────────
 const FACES = [
-  { n: [0, 1, 0], c: [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]], l: 1 }, { n: [0, -1, 0], c: [[0, 0, 1], [0, 0, 0], [1, 0, 0], [1, 0, 1]], l: 0.55 },
-  { n: [1, 0, 0], c: [[1, 1, 1], [1, 0, 1], [1, 0, 0], [1, 1, 0]], l: 0.82 }, { n: [-1, 0, 0], c: [[0, 1, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1]], l: 0.82 },
-  { n: [0, 0, 1], c: [[0, 1, 1], [0, 0, 1], [1, 0, 1], [1, 1, 1]], l: 0.7 }, { n: [0, 0, -1], c: [[1, 1, 0], [1, 0, 0], [0, 0, 0], [0, 1, 0]], l: 0.7 },
+  { n: [0, 1, 0], c: [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]] }, { n: [0, -1, 0], c: [[0, 0, 1], [0, 0, 0], [1, 0, 0], [1, 0, 1]] },
+  { n: [1, 0, 0], c: [[1, 1, 1], [1, 0, 1], [1, 0, 0], [1, 1, 0]] }, { n: [-1, 0, 0], c: [[0, 1, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1]] },
+  { n: [0, 0, 1], c: [[0, 1, 1], [0, 0, 1], [1, 0, 1], [1, 1, 1]] }, { n: [0, 0, -1], c: [[1, 1, 0], [1, 0, 0], [0, 0, 0], [0, 1, 0]] },
 ];
 const UV = [[0, 0], [0, 1], [1, 1], [1, 0]];
-const tileUv = (t, i) => [(t % 8 + 0.05 + UV[i][0] * 0.9) / 8, (Math.floor(t / 8) + 0.05 + UV[i][1] * 0.9) / 8];
+const tileUv = (t, i) => [(t % 8 + 0.25 + UV[i][0] * 0.5) / 8, (Math.floor(t / 8) + 0.25 + UV[i][1] * 0.5) / 4];
 function meshChunk(ch) {
   const solidV = [], waterV = [], roof = new Map();
   const roofAt = (x, z) => { const k = x * 1000 + z; let v = roof.get(k); if (v === undefined) roof.set(k, v = x < 0 || z < 0 || x >= N || z >= N ? 0 : topOf(x, z)); return v; };
@@ -368,27 +485,32 @@ function meshChunk(ch) {
     const b = world[at(x, y, z)];
     if (b === AIR) continue;
     if (b === WATER) {
-      if (get(x, y + 1, z) === AIR) FACES[0].c.forEach((c, i) => waterV.push(x + c[0], y + 0.88, z + c[2], ...tileUv(8, i), 1));
+      if (get(x, y + 1, z) === AIR) FACES[0].c.forEach((c, i) => waterV.push(x + c[0], y + 0.88, z + c[2], 0, 0, 1, 0));
       continue;
+    }
+    // Grass and flowers grow on some blocks
+    if (b === GRASS_B && get(x, y + 1, z) === AIR && hash(x, z, 31) < 0.34) {
+      const p = hash(x, z, 31), tile = p < 0.3 ? 12 : p < 0.32 ? 13 : 14, tall = 0.45 + hash(x, z, 32) * 0.4, cx = x + 0.35 + hash(x, z, 33) * 0.3, cz = z + 0.35 + hash(x, z, 34) * 0.3, a = hash(x, z, 35) * 3;
+      for (const q of [a, a + Math.PI / 2]) UV.forEach(([u, v], i) => solidV.push(cx + Math.cos(q) * (u - 0.5) * 0.8, y + 1 + (1 - v) * tall, cz + Math.sin(q) * (u - 0.5) * 0.8, ...tileUv(tile, i), 0.6 + (1 - v) * 0.4, 21 - v));
     }
     FACES.forEach((f, fi) => {
       const [nx, ny, nz] = f.n, ax = x + nx, ay = y + ny, az = z + nz;
       if (solid(ax, ay, az) || ay < 0) return;
-      const tile = BLOCKS[b][fi === 0 ? 0 : fi === 1 ? 2 : 1], l = f.l * (roofAt(ax, az) > ay ? 0.66 : 1);
+      const tile = BLOCKS[b][fi === 0 ? 0 : fi === 1 ? 2 : 1], l = roofAt(ax, az) > ay ? 0.74 : 1, kind = fi + (b === LEAVES ? 10 : 0);
       const quad = f.c.map((c, i) => {
         // Corners next to other blocks get a little darker.
         const s = c.map((v) => v * 2 - 1), one = nx ? [0, s[1], 0] : [s[0], 0, 0], two = nz ? [0, s[1], 0] : [0, 0, s[2]];
         const p = solid(ax + one[0], ay + one[1], az + one[2]), q = solid(ax + two[0], ay + two[1], az + two[2]), r = solid(ax + one[0] + two[0], ay + one[1] + two[1], az + one[2] + two[2]);
         const dark = p && q ? 3 : p + q + r;
-        return [x + c[0], y + c[1], z + c[2], ...tileUv(tile, i), l * (1 - dark * 0.14), dark];
+        return [x + c[0], y + c[1], z + c[2], ...tileUv(tile, i), l * (1 - dark * 0.15), kind, dark];
       });
-      const from = quad[0][6] + quad[2][6] > quad[1][6] + quad[3][6] ? 1 : 0;
-      for (let i = 0; i < 4; i++) solidV.push(...quad[(i + from) % 4].slice(0, 6));
+      const from = quad[0][7] + quad[2][7] > quad[1][7] + quad[3][7] ? 1 : 0;
+      for (let i = 0; i < 4; i++) solidV.push(...quad[(i + from) % 4].slice(0, 7));
     });
   }
   for (const [key, v] of [["solid", solidV], ["water", waterV]]) {
     ch[key] ||= { buf: gl.createBuffer(), quads: 0 };
-    ch[key].quads = v.length / 24;
+    ch[key].quads = v.length / 28;
     gl.bindBuffer(gl.ARRAY_BUFFER, ch[key].buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
   }
   ch.dirty = ch.now = false;
@@ -465,7 +587,7 @@ const MOBS = {
   creeper: { name: "Creeper", hp: 16, w: 0.32, h: 1.6, speed: 2.5, bad: true, parts: [[[0, 1.4, 0], [0.5, 0.5, 0.5], CREEP], [[-0.12, 1.47, 0.255], [0.13, 0.13, 0.02], INK], [[0.12, 1.47, 0.255], [0.13, 0.13, 0.02], INK], [[0, 1.33, 0.255], [0.13, 0.16, 0.02], INK], [[-0.095, 1.27, 0.255], [0.07, 0.15, 0.02], INK], [[0.095, 1.27, 0.255], [0.07, 0.15, 0.02], INK], [[0, 0.77, 0], [0.48, 0.78, 0.26], CREEP], ...four(0.13, 0.38, 0.2, 0.24, shade(CREEP, 0.85))] },
 };
 // The two giants. big = strong and heavy: one slam is 1,000 million damage, but it lifts its arms first, so you can jump back.
-const IRON = mix(W, SOFT, 0.24), DEEP = mix(INK, mix(SKY, LEAF, 0.4), 0.3), GLOW = mix(SKY, LEAF, 0.45);
+const IRON = mix(W, SOFT, 0.5), DEEP = mix(INK, mix(SKY, LEAF, 0.4), 0.3), GLOW = mix(SKY, LEAF, 0.45);
 MOBS.golem = { name: "Iron Golem", hp: 1000, w: 0.6, h: 2.6, speed: 3, big: true, hit: 1e9, wind: 0.65, reach: 2.4, parts: [[[0, 1.55, 0], [1.1, 0.8, 0.62], IRON], [[0, 1.05, 0], [0.62, 0.24, 0.42], shade(IRON, 0.9)], [[0, 2.27, 0.1], [0.5, 0.62, 0.5], IRON], [[0, 2.13, 0.42], [0.14, 0.28, 0.16], shade(IRON, 0.85)], [[0, 2.44, 0.36], [0.4, 0.06, 0.03], SOFT],
   [[-0.13, 2.34, 0.36], [0.1, 0.09, 0.02], RED], [[0.13, 2.34, 0.36], [0.1, 0.09, 0.02], RED], [[-0.2, 1.6, 0.32], [0.1, 0.6, 0.02], LEAF], [[0.06, 1.42, 0.32], [0.45, 0.09, 0.02], LEAF], [[0.36, 1.7, 0.32], [0.09, 0.4, 0.02], LEAF],
   [[-0.7, 1.22, 0], [0.27, 1.5, 0.34], IRON, 3, 1.88], [[0.7, 1.22, 0], [0.27, 1.5, 0.34], IRON, -3, 1.88], [[-0.27, 0.48, 0], [0.36, 0.96, 0.34], shade(IRON, 0.92), 1, 0.96], [[0.27, 0.48, 0], [0.36, 0.96, 0.34], shade(IRON, 0.92), -1, 0.96]] };
@@ -474,6 +596,9 @@ MOBS.warden = { name: "Warden", hp: 1000, w: 0.6, h: 2.9, speed: 3.2, bad: true,
   [[-0.76, 1.36, 0], [0.34, 1.6, 0.4], DEEP, 3, 2.1], [[0.76, 1.36, 0], [0.34, 1.6, 0.4], DEEP, -3, 2.1], [[-0.28, 0.55, 0], [0.38, 1.1, 0.4], shade(DEEP, 0.85), 1, 1.1], [[0.28, 0.55, 0], [0.38, 1.1, 0.4], shade(DEEP, 0.85), -1, 1.1]] };
 const KIND = ["pig", "cow", "sheep", "chicken"], MEAN = ["zombie", "zombie", "skeleton", "spider", "creeper"];
 let mobs = [], arrows = [], bits = [], giantAt = {};
+// You, seen from outside. Only drawn when you lie on the ground.
+const SKIN = mix(PAPER, BROWN, 0.35), YOU = { name: "You", w: 0.3, h: 1.8, parts: [[[0, 1.08, 0], [0.52, 0.72, 0.28], SKY], [[0, 1.68, 0], [0.48, 0.48, 0.48], SKIN], [[0, 1.87, -0.02], [0.52, 0.16, 0.52], BROWN], ...eyes(1.68, 0.25, 0.12, W, INK),
+  [[-0.37, 1.08, 0], [0.22, 0.72, 0.24], SKIN, 3, 1.4], [[0.37, 1.08, 0], [0.22, 0.72, 0.24], SKIN, -3, 1.4], [[-0.13, 0.36, 0], [0.24, 0.72, 0.26], shade(GRAPE, 0.7), 1, 0.72], [[0.13, 0.36, 0], [0.24, 0.72, 0.26], shade(GRAPE, 0.7), -1, 0.72]] };
 
 function addMob(type, x, z) {
   const k = MOBS[type], m = { type, k, x: x + 0.5, y: topOf(x, z) + 1, z: z + 0.5, vx: 0, vy: 0, vz: 0, w: k.w, h: k.h, hp: k.hp, yaw: rnd(0, TAU), walk: 0, think: 0, go: null, flash: 0, wait: rnd(0.5, 1.5), dead: 0, fuse: 0, scare: 0 };
@@ -494,7 +619,8 @@ const turnTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * M
 const toughness = () => 1 + Math.max(0, save.hearts - START_HEARTS) * 0.015;
 function updateMob(m, dt) {
   m.flash = Math.max(0, m.flash - dt * 4);
-  if (m.dead) { m.dead += dt; m.vx *= 0.9; m.vz *= 0.9; moveBody(m, dt); if (m.dead > 0.75) { puff(m.x, m.y + 0.4, m.z, W, 12, 2); m.gone = true; } return; }
+  drip(m, dt);
+  if (m.dead) { lieDown(m, dt); return; }
   const dx = me.x - m.x, dz = me.z - m.z, dy = me.y - m.y, d = Math.hypot(dx, dz);
   if (d > 48) { m.gone = true; return; }
   let speed = 0, want = m.yaw;
@@ -593,6 +719,92 @@ const me = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, w: 0.3, h: 1.75, yaw: 0, pit
 let best = Math.max(save.hearts, save.best || 0), slot = 0, state = "menu", clock = 0, shake = 0, dig = null, aim = null, nextHit = 0, quiet = 0, heartRain = 0, spawnTimer = 0;
 const input = { keys: new Set(), hit: false, sx: 0, sz: 0, jump: false };
 const DAY = 150, NIGHT = 80;
+// ─── Bleeding and falling over ──────────────────────────────
+// Wounds sit on the body and drip. Drops paint small square stains, and full squares spill over, so puddles grow.
+const BLOOD = shade(RED, 0.68), CELL = 6, REST = 9, SINK = 1.6;
+let drops = [], stains = new Map(), fallen = null;
+const strips = { list: [], wait: 0, old: true };
+// The body, not the head: the lowest of the big parts.
+const trunkOf = (k) => { const vol = (q) => q[1][0] * q[1][1] * q[1][2], all = k.parts.filter((q) => !q[3]), most = Math.max(...all.map(vol)); return all.filter((q) => vol(q) > most * 0.5).sort((a, b) => a[0][1] - b[0][1])[0]; };
+function wound(m, wx, wz) {
+  const c = Math.cos(m.yaw), n = Math.sin(m.yaw), lx = wx * c - wz * n, lz = wx * n + wz * c, [p, size3] = m.k.trunk ||= trunkOf(m.k), hx = size3[0] / 2, hz = size3[2] / 2;
+  const side = hx / (Math.abs(lx) || 1e-6) < hz / (Math.abs(lz) || 1e-6), y = p[1] + rnd(-0.28, 0.32) * size3[1];
+  const at3 = side ? [p[0] + Math.sign(lx) * hx, y, p[2] + rnd(-0.6, 0.6) * hz] : [p[0] + rnd(-0.6, 0.6) * hx, y, p[2] + (Math.sign(lz) || 1) * hz];
+  (m.wounds ||= []).push({ at: at3, side, s: rnd(0.12, 0.18), run: 0 });
+  if (m.wounds.length > 5) m.wounds.shift();
+  m.bleed = Math.min(5, (m.bleed || 0) + 2.2);
+}
+function drip(m, dt) {
+  if (!(m.bleed > 0) || !m.wounds) return;
+  m.bleed -= dt; m.drops = (m.drops || 0) + dt * (m.dead ? (m.k.big || m === fallen ? 26 : 13) : 9);
+  for (const w of m.wounds) w.run = Math.min(0.3, w.run + dt * 0.25);
+  if (m.drops < 1) return;
+  const pose = poseOf(m);
+  while (m.drops >= 1) {
+    m.drops--;
+    const [x, y, z] = m.wounds[Math.floor(Math.random() * m.wounds.length)].at, q = (i) => pose[i] * x + pose[4 + i] * y + pose[8 + i] * z + pose[12 + i];
+    addDrop(q(0) + rnd(-0.05, 0.05), q(1), q(2) + rnd(-0.05, 0.05));
+  }
+}
+function addDrop(x, y, z, small = 1) { if (drops.length < 140) drops.push({ x, y, z, vx: rnd(-0.25, 0.25), vy: rnd(-0.4, 0.2), vz: rnd(-0.25, 0.25), s: rnd(0.045, 0.085) * small, life: 3, color: shade(BLOOD, rnd(0.85, 1.12)) }); }
+function stain(x, y, z) {
+  let cx = Math.floor(x * CELL), cz = Math.floor(z * CELL);
+  for (let i = 0; i < 40; i++) {
+    const key = cx + "," + y + "," + cz, bx = Math.floor(cx / CELL), bz = Math.floor(cz / CELL);
+    if (solid(bx, y - 1, bz) && !solid(bx, y, bz) && get(bx, y, bz) !== WATER) {
+      const old = stains.get(key);
+      if (!old) {
+        if (stains.size >= 420) stains.delete(stains.keys().next().value);
+        stains.set(key, { x: (cx + 0.5) / CELL, y, z: (cz + 0.5) / CELL, bx, bz, life: rnd(15, 18), color: shade(BLOOD, rnd(0.86, 1.06)) }); strips.old = true; return;
+      }
+      old.life = Math.max(old.life, 12);
+    } else { cx = Math.floor(x * CELL); cz = Math.floor(z * CELL); }
+    if (Math.random() < 0.5) cx += Math.random() < 0.5 ? 1 : -1; else cz += Math.random() < 0.5 ? 1 : -1;
+  }
+}
+function stepBlood(dt) {
+  for (const d of drops) {
+    d.life -= dt; d.vy -= 12 * dt; d.x += d.vx * dt; d.z += d.vz * dt;
+    const y = d.y + d.vy * dt, bx = Math.floor(d.x), bz = Math.floor(d.z), by = Math.floor(y);
+    if (get(bx, by, bz) === WATER) d.life = 0;
+    else if (solid(bx, by, bz)) { d.life = 0; if (!solid(bx, by + 1, bz)) stain(d.x, by + 1, d.z); }
+    d.y = y;
+  }
+  drops = drops.filter((d) => d.life > 0);
+  for (const [key, q] of stains) if ((q.life -= dt) <= 0 || !solid(q.bx, q.y - 1, q.bz) || solid(q.bx, q.y, q.bz)) stains.delete(key);
+}
+// Animals fall on their side, spiders roll over, everybody else falls on their back.
+const fallWay = (m) => (m.type === "spider" ? "roll" : KIND.includes(m.type) ? "side" : "back");
+function startFall(m) {
+  m.dead = 0.01; m.bleed = 6.5; m.winding = 0; m.fuse = 0; m.layYaw = m.yaw;
+  if (fallWay(m) === "roll") return;
+  // Look for a free, flat spot to land on.
+  const x = m.x + m.vx * 0.16, z = m.z + m.vz * 0.16, y = Math.floor(m.y + 0.1), free = (a) => {
+    const dx = fallWay(m) === "side" ? -Math.cos(a) : -Math.sin(a), dz = fallWay(m) === "side" ? Math.sin(a) : -Math.cos(a);
+    return [0.5, 1].every((q) => { const px = Math.floor(x + dx * m.h * q), pz = Math.floor(z + dz * m.h * q); return !solid(px, y, pz) && solid(px, y - 1, pz); });
+  };
+  for (const o of [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.5, -2.5, Math.PI]) if (free(m.yaw + o)) { m.layYaw = m.yaw + o; break; }
+}
+function lieDown(m, dt) {
+  m.dead += dt; m.vx *= 0.9; m.vz *= 0.9; m.yaw = turnTo(m.yaw, m.layYaw, dt * 9); moveBody(m, dt);
+  if (m.k.big && !m.thud && m.dead > 0.85) { m.thud = true; shake = Math.max(shake, 0.2); sound("slam"); }
+  if (m.dead > REST + SINK && m !== fallen) m.gone = true;
+}
+function poseOf(m) {
+  const stand = chain(move(m.x, m.y, m.z), rotY(m.yaw));
+  if (!m.dead) return stand;
+  const way = fallWay(m), k = Math.min(1, m.dead / (m.k.big ? 0.9 : 0.5)) ** 2, solidParts = m.k.parts.filter((q) => !q[3]);
+  const lift = m.k["lift" + way] ||= Math.max(...solidParts.map(([p, q]) => (way === "side" ? q[0] / 2 - p[0] : way === "back" ? q[2] / 2 - p[2] : p[1] + q[1] / 2)));
+  const sink = m === fallen ? 0 : clamp((m.dead - REST) / SINK, 0, 1) * (way === "roll" ? m.h * 1.2 : lift * 2.4);
+  return chain(move(m.x, m.y + lift * k - sink, m.z), rotY(m.yaw), way === "side" ? rotZ(k * Math.PI / 2) : way === "back" ? rotX(-k * Math.PI / 2) : rotZ(k * Math.PI));
+}
+// While you lie on the ground, bodies keep falling and bleeding.
+function afterDeath(dt) {
+  shake = Math.max(0, shake - dt * 1.5);
+  for (const m of [fallen, ...mobs]) if (m && m.dead) { m.flash = Math.max(0, m.flash - dt * 4); drip(m, dt); lieDown(m, dt); }
+  mobs = mobs.filter((m) => !m.gone);
+}
+
 const nightness = () => { const t = save.clock % (DAY + NIGHT); return smooth(DAY - 14, DAY, t) * (1 - smooth(DAY + NIGHT - 12, DAY + NIGHT, t)); };
 
 function respawn() {
@@ -600,7 +812,7 @@ function respawn() {
   for (let i = 0; i < 200; i++) { const a = i * 2.4, r = Math.sqrt(i), px = Math.floor(N / 2 + Math.cos(a) * r), pz = Math.floor(N / 2 + Math.sin(a) * r); if (get(px, topOf(px, pz), pz) === GRASS_B) { x = px; z = pz; break; } }
   Object.assign(me, { x: x + 0.5, y: topOf(x, z) + 1, z: z + 0.5, vx: 0, vy: 0, vz: 0, hp: save.hearts * 2, alive: true, safe: 3, pitch: -0.12 });
   me.fallFrom = me.y;
-  mobs = []; arrows = []; dig = null; input.hit = false;
+  mobs = []; arrows = []; drops = []; fallen = null; me.bleed = 0; dig = null; input.hit = false;
   for (let i = 0; i < 9; i++) spawnMob(false, true);
 }
 const eye = () => [me.x, me.y + 1.6, me.z];
@@ -611,6 +823,7 @@ function hurtMe(amount, fx, fz, push = 6) {
   me.hp -= Math.max(1, Math.round(amount)); me.safe = 0.55; quiet = 5; shake = Math.max(shake, 0.25); hurtFade = 0.45;
   if (fx !== undefined) { const dx = me.x - fx, dz = me.z - fz, l = Math.hypot(dx, dz) || 1; me.vx += dx / l * push; me.vz += dz / l * push; me.vy = Math.max(me.vy, 4.5); me.ground = false; }
   sound("ouch");
+  me.bleed = Math.min(4, (me.bleed || 0) + 2);
   if (gifted()) me.hp = Math.max(1, me.hp);
   if (me.hp <= 0) die();
   drawHearts();
@@ -620,6 +833,14 @@ function die() {
   const lost = save.hearts > START_HEARTS;
   if (lost) save.hearts--;
   writeSave(); sound("die"); freeMouse();
+  fallen = { ...me, k: YOU, type: "you", wounds: null, drops: 0, walk: 0, flash: 1 };
+  for (let i = 0; i < 4; i++) wound(fallen, Math.sin(me.yaw + rnd(-0.5, 0.5)), Math.cos(me.yaw + rnd(-0.5, 0.5)));
+  startFall(fallen); fallen.bleed = 12;
+  const body = fallen;
+  // First you see yourself fall. Then the card comes.
+  setTimeout(() => { if (state === "dead" && fallen === body) lostPanel(lost); }, 2800);
+}
+function lostPanel(lost) {
   showPanel(`<h2>Oh no! 💔</h2><p>${lost ? "You lost 1 heart. You still have <b>" + save.hearts + " hearts</b>!" : "You still have your <b>" + save.hearts + " hearts</b>!"}</p><p>Beat mobs to get more.</p>`, [["Try again", "btn btn--accent", play]]);
 }
 function stealHeart(m) {
@@ -629,7 +850,7 @@ function stealHeart(m) {
   saveSoon ||= 0.5;
   flyHeart(m); sound("heart");
   count(m.type); if (KIND.includes(m.type)) count("animal");
-  if (swordTier() > before) { setTimeout(() => { toast("New: " + SWORDS[swordTier()].name + "! ⚔️"); sound("level"); }, 900); handMesh = null; drawBar(); } else toast(m.k.big ? `+1 heart! ${m.k.name} ${counted(m.type)}${counted(m.type) <= 10 ? "/10" : ""}` : "+1 heart!");
+  if (swordTier() > before) { setTimeout(() => { toast("New: " + SWORDS[swordTier()].name + "! ⚔️"); sound("level"); }, 900); drawBar(); } else toast(m.k.big ? `+1 heart! ${m.k.name} ${counted(m.type)}${counted(m.type) <= 10 ? "/10" : ""}` : "+1 heart!");
 }
 function mobAimed(o, d, far) {
   let hit = null;
@@ -648,8 +869,8 @@ function hitMob(m) {
   const push = m.k.big ? 1.5 : 7;
   m.vx = dx / l * push; m.vz = dz / l * push; m.mad = 25;
   if (!m.k.big) { m.vy = 4.6; m.ground = false; }
-  puff(m.x, m.y + m.h * 0.7, m.z, RED, 5, 2.2); sound("hit");
-  if (m.hp <= 0) { m.dead = 0.01; stealHeart(m); }
+  wound(m, -dx / l, -dz / l); sound("hit");
+  if (m.hp <= 0) { startFall(m); stealHeart(m); }
 }
 function useHand(dt) {
   const o = eye(), d = lookDir(), b = rayBlock(o, d, 5), m = mobAimed(o, d, b ? Math.min(4.2, b.d) : 4.2);
@@ -662,7 +883,7 @@ function useHand(dt) {
   if (me.swing <= 0) { me.swing = 1; sound("dig"); }
   dig.t += dt / BLOCKS[type][3];
   if (dig.t >= 1) {
-    puff(b.x + 0.5, b.y + 0.5, b.z + 0.5, { 1: GRASS, 2: BROWN, 3: STONE, 4: mix(PAPER, SUN, 0.28), 5: BROWN, 6: shade(GRASS, 0.7), 9: W }[type], 12, 2);
+    puff(b.x + 0.5, b.y + 0.5, b.z + 0.5, { 1: EARTH, 2: EARTH, 3: GREY, 4: DUNE, 5: BROWN, 6: TREE, 9: W }[type], 12, 2);
     const sea = b.y <= SEA && [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]].some(([x, y, z]) => get(b.x + x, b.y + y, b.z + z) === WATER);
     setBlock(b.x, b.y, b.z, sea ? WATER : AIR);
     save.inv[BLOCKS[type][4]]++; count("dig"); sound("pop"); dig = null; nextHit = clock + 0.12; drawBar();
@@ -670,7 +891,7 @@ function useHand(dt) {
 }
 function place() {
   if (state !== "play") return;
-  if (!slot) { const i = SLOTS.findIndex((b) => b && save.inv[b] > 0); if (i < 0) { toast("Dig some blocks first!"); return; } slot = i; handMesh = null; drawBar(); }
+  if (!slot) { const i = SLOTS.findIndex((b) => b && save.inv[b] > 0); if (i < 0) { toast("Dig some blocks first!"); return; } slot = i; drawBar(); }
   const type = SLOTS[slot];
   if (!save.inv[type]) { toast("Dig more of these!"); return; }
   const b = rayBlock(eye(), lookDir(), 5);
@@ -678,7 +899,7 @@ function place() {
   const [x, y, z] = [b.x + b.n[0], b.y + b.n[1], b.z + b.n[2]];
   if (!inside(x, y, z) || y >= H - 1 || solid(x, y, z) || x < 1 || z < 1 || x > N - 2 || z > N - 2) return;
   const touches = (e) => x + 1 > e.x - e.w && x < e.x + e.w && z + 1 > e.z - e.w && z < e.z + e.w && y + 1 > e.y && y < e.y + e.h;
-  if (touches(me) || mobs.some(touches)) return;
+  if (touches(me) || mobs.some((m) => !m.dead && touches(m))) return;
   setBlock(x, y, z, type); save.inv[type]--; count("build"); me.swing = 1; sound("put"); drawBar();
 }
 
@@ -707,6 +928,11 @@ function step(dt) {
     heartRain = Math.max(0, heartRain + 0.05); save.bonus = (BigInt(save.bonus) + 54321n).toString(); saveSoon ||= 3;
     const box = document.querySelector("#hearts b"); if (box) box.textContent = heartsNow();
   }
+  // Your own drops fall in front of you, so you can see them.
+  if (me.bleed > 0) {
+    me.bleed -= dt; me.drops = (me.drops || 0) + dt * 11;
+    while (me.drops >= 1) { me.drops--; const a = me.yaw + rnd(-0.75, 0.75), q = rnd(0.42, 0.6); addDrop(me.x + Math.sin(a) * q, me.y + rnd(1, 1.35), me.z + Math.cos(a) * q, 0.45); }
+  }
   useHand(dt);
   for (const m of mobs) { updateMob(m, dt); if (!me.alive) return; }
   mobs = mobs.filter((m) => !m.gone);
@@ -724,7 +950,7 @@ function step(dt) {
     if (bad < wantBad) spawnMob(true);
     // Golems walk everywhere. Wardens only live across the river, so the first island is safe.
     const away = Math.hypot(me.x - N / 2, me.z - N / 2);
-    for (const [type, ok] of [["golem", clock > 15], ["warden", away > 62]]) if (ok && !mobs.some((m) => m.type === type) && (giantAt[type] || 0) < clock) { giantAt[type] = clock + 9; spawnMob(false, false, type); }
+    for (const [type, ok] of [["golem", clock > 15], ["warden", away > 62]]) if (ok && !mobs.some((m) => m.type === type && !m.dead) && (giantAt[type] || 0) < clock) { giantAt[type] = clock + 9; spawnMob(false, false, type); }
   }
   if ((lookAround -= dt) <= 0) {
     lookAround = 0.5;
@@ -746,84 +972,143 @@ const rotX = (a) => { const c = Math.cos(a), s = Math.sin(a); return new Float32
 const rotY = (a) => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
 const rotZ = (a) => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); };
 const chain = (...m) => m.reduce(mul);
-let VP = null, viewW = 1, viewH = 1, fogColor = SKY, tint = W, handMesh = null;
+let VP = null, viewW = 1, viewH = 1, wind = 0, sharpness = 1, slowTime = 0, slowCount = 0, lastDraw = 0;
+const glow = {}; // today's light: sun direction and colors
+const lin = (c, k = 1) => c.map((v) => Math.pow(Math.max(v, 0), 2.2) * k);
 function perspective(fov, near, far) { const f = 1 / Math.tan(fov / 2); return new Float32Array([f / (viewW / viewH), 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]); }
-function startThings(vp, near = SEE - 36, far = SEE) {
-  gl.useProgram(thing.p); gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuf);
-  gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.disableVertexAttribArray(2);
-  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-  gl.uniformMatrix4fv(thing.u.uVP, false, vp); gl.uniform3fv(thing.u.uTint, tint); gl.uniform3fv(thing.u.uFog, fogColor); gl.uniform2f(thing.u.uFar, near, far);
-  gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0); gl.uniform1f(thing.u.uPlain, 0);
+function setLight(pr) {
+  const u = pr.u; gl.useProgram(pr.p);
+  for (const [k, v] of [["uEye", glow.eye], ["uSun", glow.sun], ["uSunCol", glow.sunCol], ["uZen", glow.zen], ["uHor", glow.hor], ["uGlow", glow.glow], ["uAmb", glow.amb], ["uBounce", glow.bounce]]) if (u[k]) gl.uniform3fv(u[k], v);
+  gl.uniform2f(u.uFar, SEE - 45, SEE - 4); gl.uniform1i(u.uShade, 1); gl.uniform1f(u.uShadeOn, shadeMap ? 1 : 0); gl.uniform1f(u.uTime, wind); if (u.uLM) gl.uniformMatrix4fv(u.uLM, false, glow.map);
 }
-function cube(m, s, color) { gl.uniformMatrix4fv(thing.u.uM, false, mul(m, size(...s))); gl.uniform3fv(thing.u.uSize, s); gl.uniform3fv(thing.u.uColor, color); gl.drawArrays(gl.TRIANGLES, 0, 36); }
+let brush = null, cubeNow = null;
+function useCube(buf) { if (cubeNow === buf) return; cubeNow = buf; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12); }
+function startThings(vp, dark, hand = 0) {
+  brush = dark ? thingDark : thing; if (dark) gl.useProgram(brush.p); else setLight(brush);
+  gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
+  cubeNow = null; gl.uniformMatrix4fv(brush.u.uVP, false, vp);
+  if (!dark) { gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0); gl.uniform1f(thing.u.uPlain, 0); gl.uniform1f(thing.u.uHand, hand); }
+}
+// soft: how round the edges are (0 = sharp box). shine: 0 = fur, 1 = metal, -1 = glows by itself
+function cube(m, s, color, soft = 0, shine = 0) {
+  const small = Math.min(...s), round = soft && small > 0.09;
+  useCube(round ? roundBuf : cubeBuf);
+  gl.uniformMatrix4fv(brush.u.uM, false, m); gl.uniform3f(brush.u.uH, s[0] / 2, s[1] / 2, s[2] / 2); gl.uniform1f(brush.u.uR, round ? small * soft : 0);
+  if (brush === thing) { gl.uniform3fv(thing.u.uColor, color); gl.uniform1f(thing.u.uShine, shine); }
+  gl.drawArrays(gl.TRIANGLES, 0, round ? ROUND : 36);
+}
 function drawMob(m) {
   const grow = m.fuse ? 1 + 0.12 * m.fuse * (1 + 0.3 * Math.sin(m.fuse * 30)) : 1;
-  const base = chain(move(m.x, m.y, m.z), rotY(m.yaw), rotZ(m.dead ? Math.min(1, m.dead * 3) * Math.PI / 2 : 0), size(grow, grow, grow));
+  const base = mul(poseOf(m), size(grow, grow, grow));
   const swing = Math.sin(m.walk) * Math.min(0.7, Math.hypot(m.vx, m.vz) * 0.3), white = m.fuse && Math.sin(m.fuse * 22) > 0;
-  gl.uniform4f(thing.u.uFlash, ...(white ? W : RED), white ? 0.7 : m.dead ? 0.5 : m.flash * 0.6);
+  if (brush === thing) gl.uniform4f(thing.u.uFlash, ...(white ? W : RED), white ? 0.7 : m.flash * 0.6);
+  const breath = m.dead ? 1 : 1 + 0.012 * Math.sin(clock * 2.4 + m.w * 30), soft = m.type === "golem" ? 0.16 : m.type === "skeleton" ? 0.3 : 0.34, metal = m.type === "golem" ? 0.45 : 0;
+  for (const w of m.wounds || []) for (const [dx, wide, top, tall] of [[0, w.s, w.s / 2, w.s], [w.s * 0.2, w.s * 0.4, 0, w.s * 0.5 + w.run]]) cube(mul(base, move(w.at[0] + (w.side ? 0 : dx), w.at[1] + top - tall / 2, w.at[2] + (w.side ? dx : 0))), w.side ? [0.05, tall, wide] : [wide, tall, 0.05], BLOOD);
   for (const [p, s, color, k, py] of m.k.parts) {
-    if (!k) { cube(mul(base, move(...p)), s, color); continue; }
-    if (m.type === "spider") { cube(chain(base, move(p[0] * 0.35, py, p[2] * 0.6), rotY(swing * k * 2 - p[2] * Math.sign(p[0]) * 1.1), rotZ(-Math.sign(p[0]) * 0.42), move(p[0] * 0.75, 0, 0)), s, color); continue; }
+    const shine = color === GLOW ? -1 : color === INK && s[0] < 0.2 ? 0.2 : metal;
+    if (!k) { cube(chain(base, move(...p), size(breath, breath, breath)), s, color, soft, shine); continue; }
+    if (m.type === "spider") { cube(chain(base, move(p[0] * 0.35, py, p[2] * 0.6), rotY(swing * k * 2 - p[2] * Math.sign(p[0]) * 1.1), rotZ(-Math.sign(p[0]) * 0.42), move(p[0] * 0.75, 0, 0)), s, color, soft, shine); continue; }
     const lift = m.winding ? Math.min(1, m.winding / m.k.wind * 1.3) : 0;
-    const a = Math.abs(k) === 3 ? swing * k * 0.3 - lift * 2.6 : k === 2 ? -1.45 + Math.sin(clock * 2 + p[0]) * 0.06 : swing * k;
-    cube(chain(base, move(p[0], py, p[2]), rotX(a), move(0, p[1] - py, 0)), s, color);
+    const a = Math.abs(k) === 3 ? swing * k * 0.3 - lift * 2.6 : k === 2 ? (m.dead ? 0 : -1.45) + Math.sin(clock * 2 + p[0]) * 0.06 : swing * k;
+    cube(chain(base, move(p[0], py, p[2]), rotX(a), move(0, p[1] - py, 0)), s, color, soft, shine);
   }
 }
-function bindLand(buf) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 12); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 24, 20); }
-function startLand(vp, alpha) {
-  gl.useProgram(land.p); for (const i of [0, 1, 2]) gl.enableVertexAttribArray(i);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadIndex);
-  gl.uniformMatrix4fv(land.u.uVP, false, vp); gl.uniform3fv(land.u.uTint, tint); gl.uniform3fv(land.u.uFog, fogColor); gl.uniform2f(land.u.uFar, SEE - 36, SEE); gl.uniform1f(land.u.uAlpha, alpha); gl.uniform3f(land.u.uMove, 0, 0, 0);
+function bindLand(buf) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 28, 12); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 28, 20); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 28, 24); }
+function startLand(vp, dark, hand = 0) {
+  const pr = dark ? landDark : land; if (dark) { gl.useProgram(pr.p); gl.uniform1f(pr.u.uTime, wind); } else { setLight(pr); gl.uniform1f(pr.u.uHand, hand); }
+  for (const i of [0, 1, 2, 3]) gl.enableVertexAttribArray(i);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadIndex); gl.uniform1i(pr.u.uTex, 0); gl.uniformMatrix4fv(pr.u.uVP, false, vp);
 }
+const drawQuads = (buf, n) => { bindLand(buf); gl.drawElements(gl.TRIANGLES, n * 6, gl.UNSIGNED_SHORT, 0); };
 const looseBuf = {};
-function drawCubeTile(tileOf, x, y, z, grow, vp, alpha = 1) {
+function drawCubeTile(tileOf, x, y, z, grow, vp, hand = 0) {
   const v = [];
-  FACES.forEach((f, fi) => f.c.forEach((c, i) => v.push(...c.map((q, j) => [x, y, z][j] + (q - 0.5) * grow + 0.5), ...tileUv(tileOf(fi), i), f.l)));
-  looseBuf.b ||= gl.createBuffer(); startLand(vp, alpha); bindLand(looseBuf.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
-  gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
+  FACES.forEach((f, fi) => f.c.forEach((c, i) => v.push(...c.map((q, j) => [x, y, z][j] + (q - 0.5) * grow + 0.5), ...tileUv(tileOf(fi), i), 1, fi)));
+  looseBuf.b ||= gl.createBuffer(); startLand(vp, false, hand); gl.bindBuffer(gl.ARRAY_BUFFER, looseBuf.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+  drawQuads(looseBuf.b, 6);
 }
 const chunkFar = (ch) => Math.hypot(ch.x + CH / 2 - me.x, ch.z + CH / 2 - me.z);
 const SWORD_ART = ["..........bb", ".........bbb", "........bbb.", ".......bbb..", "......bbb...", ".....bbb....", ".g..bbb.....", ".ggbbb......", "..ggb.......", ".hhgg.......", "hhh..gg.....", "hh.........."];
+// Sun, moon and the colors of the light at this time of the day
+function lightNow(e) {
+  const night = nightness(), t = save.clock % (DAY + NIGHT), day = t < DAY, dusk = Math.max(0, 1 - Math.abs(t - DAY + 7) / 16, 1 - Math.abs(t - DAY - NIGHT + 4) / 9, 1 - t / 14);
+  const a = day ? lerp(0.12, Math.PI - 0.05, t / DAY) : lerp(0.12, Math.PI - 0.05, (t - DAY) / NIGHT), l = Math.hypot(1, 0.42), up = Math.sin(a), strong = smooth(0.03, 0.26, up), low = 1 - smooth(0.08, 0.6, up);
+  const fire = mix(RED, SUN, 0.5);
+  glow.eye = e; glow.night = night; glow.day = day; glow.sun = [Math.cos(a) / l, up / l, 0.42 / l];
+  const s = glow.sun, n = Math.hypot(...s); glow.sun = s.map((v) => v / n);
+  glow.sunCol = day ? lin(mix(mix(W, SUN, 0.16), fire, low * 0.7), 3.1 * strong) : lin(mix(SKY, W, 0.45), 0.42 * strong);
+  glow.zen = mix(lin(shade(mix(SKY, GRAPE, 0.22), 0.72)), lin(mix(SKY, INK, 0.5), 0.045), night);
+  glow.hor = mix(mix(lin(mix(SKY, W, 0.6)), lin(mix(fire, W, 0.18), 0.9), dusk * 0.6), lin(mix(SKY, GRAPE, 0.3), 0.075), night);
+  glow.glow = day ? lin(mix(W, fire, 0.25 + low * 0.7), 0.25 + 1.5 * low * strong) : lin(mix(SKY, W, 0.5), 0.12);
+  glow.amb = mix(mix(lin(mix(SKY, W, 0.62), 0.92), lin(mix(fire, W, 0.5), 0.6), dusk * 0.5), lin(mix(SKY, W, 0.35), 0.3), night);
+  glow.bounce = mix(lin(mix(DUNE, TURF, 0.5), 0.5), lin(SKY, 0.06), night);
+  // Look at the land from the sun, for the shadows. It moves in whole dots, so shadows stay calm.
+  const z = glow.sun, xl = Math.hypot(z[2], z[0]) || 1, x = [z[2] / xl, 0, -z[0] / xl], y = [z[1] * x[2], z[2] * x[0] - z[0] * x[2], -z[1] * x[0]], dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const px = SHADE_FAR * 2 / SHADE_PX, cx = Math.round(dot(x, e) / px) * px, cy = Math.round(dot(y, e) / px) * px, cz = dot(z, e), R = SHADE_FAR, Z = 90;
+  glow.map = new Float32Array([x[0] / R, y[0] / R, -z[0] / Z, 0, x[1] / R, y[1] / R, -z[1] / Z, 0, x[2] / R, y[2] / R, -z[2] / Z, 0, -cx / R, -cy / R, cz / Z, 1]);
+}
+function drawShadows(around) {
+  if (!shadeMap) return;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadeMap.fb); gl.viewport(0, 0, SHADE_PX, SHADE_PX); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  startLand(glow.map, true);
+  for (const ch of around) if (ch.solid && ch.solid.quads && ch.far < SHADE_FAR * 1.42 + 12) drawQuads(ch.solid.buf, ch.solid.quads);
+  startThings(glow.map, true);
+  for (const m of mobs) drawMob(m);
+  if (fallen) drawMob(fallen);
+  if (state !== "menu" && me.alive) { // you have a shadow too
+    const b = chain(move(me.x, me.y, me.z), rotY(me.yaw)), k = Math.sin(me.bob * 1.6) * Math.min(0.7, Math.hypot(me.vx, me.vz) * 0.14);
+    cube(mul(b, move(0, 1.05, 0)), [0.48, 0.66, 0.26], W); cube(mul(b, move(0, 1.6, 0)), [0.36, 0.38, 0.36], W);
+    for (const q of [-1, 1]) { cube(chain(b, move(q * 0.13, 0.75, 0), rotX(k * q), move(0, -0.37, 0)), [0.2, 0.74, 0.22], W); cube(chain(b, move(q * 0.32, 1.34, 0), rotX(-k * q), move(0, -0.3, 0)), [0.15, 0.62, 0.18], W); }
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
 function render(dt) {
-  const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+  // Too slow on this computer? Then draw a bit less sharp.
+  const nowT = performance.now(), took = nowT - lastDraw; lastDraw = nowT;
+  if (took < 200) { slowTime += took; if (++slowCount === 45) { if (slowTime / 45 > 24 && sharpness > 0.45) sharpness -= 0.12; slowTime = slowCount = 0; } }
+  const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1) * sharpness;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
-  viewW = w; viewH = h;
+  viewW = w; viewH = h; if (state !== "pause") wind += dt;
   // Build the land around you, closest first, a little in every picture
   const looks = lookDir(), t0 = performance.now();
-  nearby = chunks.filter((ch) => (ch.far = chunkFar(ch)) < SEE + 14).sort((p, q) => p.far - q.far);
-  for (const ch of nearby) if (ch.dirty && (ch.now || ch.far < 14 || performance.now() - t0 < 9)) meshChunk(ch);
-  nearby = nearby.filter((ch) => ch.solid && (ch.far < 26 || (ch.x + CH / 2 - me.x) * looks[0] + (ch.z + CH / 2 - me.z) * looks[2] > -14));
-  const night = nightness(), t = save.clock % (DAY + NIGHT), dusk = Math.max(0, 1 - Math.abs(t - DAY + 7) / 9, 1 - Math.abs(t - DAY - NIGHT + 6) / 8);
-  fogColor = mix(mix(mix(SKY, W, 0.45), mix(shade(mix(SKY, GRAPE, 0.3), 0.3), INK, 0.15), night), mix(RED, SUN, 0.5), dusk * 0.4);
-  tint = mix(W, mix(SKY, GRAPE, 0.3).map((v) => v * 0.78), night);
-  gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(...fogColor, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const around = chunks.filter((ch) => (ch.far = chunkFar(ch)) < SEE + 14).sort((p, q) => p.far - q.far);
+  for (const ch of around) if (ch.dirty && (ch.now || ch.far < 14 || performance.now() - t0 < 9)) meshChunk(ch);
+  nearby = around.filter((ch) => ch.solid && (ch.far < 26 || (ch.x + CH / 2 - me.x) * looks[0] + (ch.z + CH / 2 - me.z) * looks[2] > -14));
   if (state === "menu") { me.yaw += dt * 0.05; }
   const run = Math.hypot(me.vx, me.vz), bob = me.ground ? Math.min(1, run / 5) : 0, e = eye();
   if (state === "menu") { e[1] += 5; }
-  const view = chain(rotZ((state === "dead" ? 0.5 : 0) + Math.sin(clock * 50) * shake * 0.05), rotX(-(state === "menu" ? -0.3 : me.pitch)), rotY(Math.PI - me.yaw), move(-e[0], -e[1] - Math.abs(Math.sin(me.bob * 1.6)) * 0.07 * bob, -e[2]));
-  const fov = viewW < viewH ? 1.45 : 1.2;
-  VP = mul(perspective(fov, 0.05, 220), view);
-  // Sun, moon and clouds
-  startThings(VP, 500, 600); gl.uniform1f(thing.u.uPlain, 1);
-  const sky = (a, color, s) => cube(chain(move(...e), rotZ(a), move(90, 0, 0)), [1, s, s], color);
-  const a = t < DAY ? lerp(0.12, Math.PI - 0.05, t / DAY) : lerp(0.12, Math.PI - 0.05, (t - DAY) / NIGHT);
-  sky(a, t < DAY ? mix(SUN, W, 0.35) : mix(W, SKY, 0.1), t < DAY ? 14 : 10);
-  if (night > 0.1) for (let i = 0; i < 70; i++) { const q = hash(i, 1) * TAU, p = 0.15 + hash(i, 2) * 1.25; cube(move(e[0] + Math.cos(q) * Math.cos(p) * 95, e[1] + Math.sin(p) * 95, e[2] + Math.sin(q) * Math.cos(p) * 95), [0.5, 0.5, 0.5], mix(fogColor, W, night)); }
-  for (let i = 0; i < 16; i++) { const x = ((hash(i, 3) * 260 + save.clock * 0.9) % 260) - 82, z = hash(i, 4) * 260 - 82; cube(move(x, 46 + i % 3, z), [12 + hash(i, 5) * 12, 1.6, 8 + hash(i, 6) * 8], mix(fogColor, W, 0.62 - night * 0.45)); }
-  gl.clear(gl.DEPTH_BUFFER_BIT);
+  let tip = state === "menu" ? -0.3 : me.pitch;
+  if (fallen) {
+    // Float up and look down at yourself. Stop before walls.
+    const sy = Math.sin(fallen.yaw), cy = Math.cos(fallen.yaw), mid = [fallen.x - sy * 0.9, fallen.y + 0.3, fallen.z - cy * 0.9], back = [-Math.sin(me.yaw) * 2.5, 3.1, -Math.cos(me.yaw) * 2.5];
+    let far = 0.25; while (far < 1 && !solid(...mid.map((v, i) => Math.floor(v + back[i] * (far + 0.12))))) far += 0.05;
+    const k = smooth(0, 1, fallen.dead / 1.1); for (let i = 0; i < 3; i++) e[i] = lerp(e[i], mid[i] + back[i] * far, k);
+    tip = lerp(me.pitch, -Math.atan2(3.1, 2.5), k);
+  }
+  lightNow(e); drawShadows(around);
+  gl.viewport(0, 0, canvas.width, canvas.height); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const view = chain(rotZ(Math.sin(clock * 50) * shake * 0.05), rotX(-tip), rotY(Math.PI - me.yaw), move(-e[0], -e[1] - Math.abs(Math.sin(me.bob * 1.6)) * 0.07 * bob, -e[2]));
+  const fov = viewW < viewH ? 1.45 : 1.2, wide = Math.tan(fov / 2);
+  VP = mul(perspective(fov, 0.05, 260), view);
+  // Sky, sun, moon, stars and clouds
+  setLight(heaven); for (const i of [1, 2, 3]) gl.disableVertexAttribArray(i); gl.enableVertexAttribArray(0);
+  gl.uniform3fv(heaven.u.uRight, [0, 4, 8].map((i) => view[i] * wide * viewW / viewH)); gl.uniform3fv(heaven.u.uUp, [1, 5, 9].map((i) => view[i] * wide)); gl.uniform3fv(heaven.u.uAhead, [2, 6, 10].map((i) => -view[i]));
+  gl.uniform1f(heaven.u.uNight, glow.night); gl.uniform1f(heaven.u.uMoon, glow.day ? 0 : 1); gl.uniform1f(heaven.u.uDrift, wind * 0.012);
+  gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 8, 0); gl.depthMask(false); gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
   // Land
-  startLand(VP, 1); bindLand(seaBuf);
+  startLand(VP); bindLand(seaBuf);
   for (let i = 0; i < 4; i++) gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, i * 2 * 12);
-  for (const ch of nearby) if (ch.solid.quads) { bindLand(ch.solid.buf); gl.drawElements(gl.TRIANGLES, ch.solid.quads * 6, gl.UNSIGNED_SHORT, 0); }
+  for (const ch of nearby) if (ch.solid.quads) drawQuads(ch.solid.buf, ch.solid.quads);
   if (dig && dig.t > 0.05) drawCubeTile(() => 16 + Math.min(4, Math.floor(dig.t * 5)), dig.x, dig.y, dig.z, 1.008, VP);
   startThings(VP);
   // Thin frame around the block you look at
   if (state === "play" && aim && aim.b && !aim.m) {
     gl.uniform1f(thing.u.uPlain, 1); const { x, y, z } = aim.b, q = 0.504;
-    for (const [i, j] of [[-q, -q], [-q, q], [q, -q], [q, q]]) { const c = move(x + 0.5, y + 0.5, z + 0.5); cube(mul(c, move(0, i, j)), [1.02, 0.015, 0.015], INK); cube(mul(c, move(i, 0, j)), [0.015, 1.02, 0.015], INK); cube(mul(c, move(i, j, 0)), [0.015, 0.015, 1.02], INK); }
+    for (const [i, j] of [[-q, -q], [-q, q], [q, -q], [q, q]]) { const c = move(x + 0.5, y + 0.5, z + 0.5); cube(mul(c, move(0, i, j)), [1.01, 0.008, 0.008], INK); cube(mul(c, move(i, 0, j)), [0.008, 1.01, 0.008], INK); cube(mul(c, move(i, j, 0)), [0.008, 0.008, 1.01], INK); }
     gl.uniform1f(thing.u.uPlain, 0);
   }
   for (const m of mobs) drawMob(m);
+  if (fallen) drawMob(fallen);
   // Life bars over the giants
   gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0); gl.uniform1f(thing.u.uPlain, 1);
   for (const m of mobs) if (m.k.big && !m.dead) {
@@ -831,26 +1116,42 @@ function render(dt) {
     cube(c, [1.5, 0.2, 0.04], INK); cube(mul(c, move(-0.7 * (1 - full), 0, 0.03)), [1.4 * full, 0.12, 0.04], RED);
   }
   gl.uniform1f(thing.u.uPlain, 0);
-  gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0);
   for (const r of arrows) cube(chain(move(r.x, r.y, r.z), rotY(Math.atan2(r.vx, r.vz)), rotX(-Math.atan2(r.vy, Math.hypot(r.vx, r.vz)))), [0.05, 0.05, 0.7], BROWN);
-  for (const b of bits) cube(move(b.x, b.y, b.z), [b.s, b.s, b.s], b.color);
+  for (const d of drops) cube(move(d.x, d.y, d.z), [d.s, d.s * 1.7, d.s], d.color);
+  // Neighbor squares in a row are drawn as one long strip, that is much faster.
+  if (strips.old || (strips.wait -= dt) <= 0) {
+    strips.old = false; strips.wait = 0.25; strips.list = [];
+    const rows = new Map();
+    for (const q of stains.values()) { const key = q.y + "," + Math.round(q.z * CELL * 2); if (!rows.has(key)) rows.set(key, []); rows.get(key).push(q); }
+    for (const row of rows.values()) {
+      row.sort((a, b) => a.x - b.x); let run = null;
+      for (const q of row) { const w = Math.min(1, q.life / 2) / CELL; if (run && w === 1 / CELL && run.w === w && Math.abs(q.x - run.to - w) < 0.01) run.to = q.x; else strips.list.push(run = { from: q.x, to: q.x, y: q.y, z: q.z, w, color: q.color }); }
+    }
+  }
+  for (const q of strips.list) cube(move((q.from + q.to) / 2, q.y + 0.012, q.z), [q.to - q.from + q.w, 0.024, q.w], q.color);
+  for (const b of bits) cube(move(b.x, b.y, b.z), [b.s, b.s, b.s], b.color, 0.4);
   // Water, see-through
-  startLand(VP, 0.74); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-  bindLand(seaBuf); for (let i = 0; i < 4; i++) gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, (i * 2 + 1) * 12);
-  for (const ch of nearby) if (ch.water.quads) { bindLand(ch.water.buf); gl.drawElements(gl.TRIANGLES, ch.water.quads * 6, gl.UNSIGNED_SHORT, 0); }
+  setLight(water); gl.uniformMatrix4fv(water.u.uVP, false, VP); gl.uniform3fv(water.u.uDeep, lin(mix(shade(SKY, 0.5), LEAF, 0.22), 0.8));
+  gl.disableVertexAttribArray(1); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  const bindWater = (buf) => { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); };
+  bindWater(seaBuf); for (let i = 0; i < 4; i++) gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, (i * 2 + 1) * 12);
+  for (const ch of nearby) if (ch.water.quads) { bindWater(ch.water.buf); gl.drawElements(gl.TRIANGLES, ch.water.quads * 6, gl.UNSIGNED_SHORT, 0); }
   gl.disable(gl.BLEND);
   // Your hand
   if (state === "play" || state === "pause") {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     const s = Math.sin(me.swing * Math.PI), side = viewW < viewH ? 0.3 : 0.62, P = perspective(1.1, 0.02, 10);
-    const hand = chain(move(side - s * 0.25, -0.46 + Math.sin(me.bob * 1.6) * 0.02 * bob + s * 0.1, -0.95), rotX(-s * 1.0), rotY(s * 0.5));
+    const hand = chain(move(side - s * 0.25, -0.46 + Math.sin(me.bob * 1.6) * 0.02 * bob + s * 0.1 + Math.sin(wind * 1.6) * 0.004, -0.95), rotX(-s * 1.0), rotY(s * 0.5));
     if (slot && save.inv[SLOTS[slot]] > 0) {
       const b = BLOCKS[SLOTS[slot] === DIRT ? DIRT : SLOTS[slot]];
-      drawCubeTile((fi) => b[fi === 0 ? 0 : fi === 1 ? 2 : 1], -0.5, -0.5, -0.5, 1, chain(P, hand, rotY(0.7), size(0.34, 0.34, 0.34)));
+      drawCubeTile((fi) => b[fi === 0 ? 0 : fi === 1 ? 2 : 1], -0.5, -0.5, -0.5, 1, chain(P, hand, rotY(0.7), size(0.34, 0.34, 0.34)), 1);
     } else {
-      startThings(P, 50, 60);
-      const blade = SWORDS[swordTier()].color, g = chain(hand, rotY(-1.15), rotZ(0.12), move(-0.14, -0.12, 0)), px = 0.036;
-      SWORD_ART.forEach((row, y) => [...row].forEach((c, x) => { if (c !== ".") cube(mul(g, move(x * px, (11 - y) * px, 0)), [px, px, px * 1.1], c === "b" ? shade(blade, (x + y) % 2 ? 1 : 0.9) : c === "g" ? shade(blade, 0.62) : BROWN); }));
+      startThings(P, false, 1);
+      const tier = swordTier(), blade = SWORDS[tier].color, shine = [0.08, 0.15, 0.8, 1][tier], g = chain(hand, rotY(-1.0), rotZ(0.12), move(-0.12, -0.1, 0), rotZ(-Math.PI / 4)), skin = shade(mix(mix(BROWN, PAPER, 0.5), RED, 0.12), 0.86);
+      cube(mul(g, move(0, 0.4, 0)), [0.062, 0.5, 0.014], blade, 0, shine); cube(mul(g, move(0, 0.38, 0)), [0.018, 0.44, 0.02], shade(blade, 0.72), 0, shine);
+      cube(chain(g, move(0, 0.65, 0), rotZ(Math.PI / 4)), [0.0438, 0.0438, 0.0138], blade, 0, shine);
+      cube(mul(g, move(0, 0.145, 0)), [0.2, 0.034, 0.042], shade(blade, 0.6), 0.45, shine); cube(mul(g, move(0, 0.04, 0)), [0.034, 0.2, 0.034], shade(BROWN, 0.7)); cube(mul(g, move(0, -0.075, 0)), [0.055, 0.05, 0.055], shade(blade, 0.6), 0.45, shine);
+      cube(mul(g, move(0.005, 0.04, 0.006)), [0.1, 0.1, 0.105], skin, 0.38, 0.05); cube(chain(g, move(0.035, 0, 0.03), rotX(1.0), rotZ(0.35), move(0, -0.2, 0)), [0.1, 0.34, 0.1], shade(SKY, 0.55), 0.35);
     }
   }
 }
@@ -882,8 +1183,8 @@ function drawHearts() {
   $("chipKills").textContent = `💀 ${save.kills} mob${save.kills === 1 ? "" : "s"}${gifted() ? "" : " · ❤️ " + n}`;
 }
 function slotPicture(i) {
-  const c = document.createElement("canvas"); c.width = c.height = 16; const g = c.getContext("2d");
-  if (i) { const t = BLOCKS[SLOTS[i]][1]; g.drawImage(atlasCanvas, t % 8 * 16, Math.floor(t / 8) * 16, 16, 16, 1, 1, 14, 14); }
+  const c = document.createElement("canvas"); c.width = c.height = i ? 64 : 16; const g = c.getContext("2d");
+  if (i) { const t = BLOCKS[SLOTS[i]][1]; c.style.imageRendering = "auto"; g.drawImage(atlasCanvas, t % 8 * 256 + 64, Math.floor(t / 8) * 256 + 64, 128, 128, 4, 4, 56, 56); }
   else SWORD_ART.forEach((row, y) => [...row].forEach((k, x) => { if (k !== ".") { const col = SWORDS[swordTier()].color; g.fillStyle = css(k === "b" ? shade(col, (x + y) % 2 ? 1 : 0.8) : k === "g" ? shade(col, 0.5) : BROWN); g.fillRect(x + 2, y + 2, 1, 1); } }));
   return c;
 }
@@ -1039,7 +1340,8 @@ let last = performance.now(), lastTime = "";
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (state === "play") step(dt);
-  if (state !== "pause") stepBits(dt);
+  if (state === "dead") afterDeath(dt);
+  if (state !== "pause") { stepBits(dt); stepBlood(dt); }
   render(dt);
   hurtFade = Math.max(0, hurtFade - dt);
   $("hurt").style.opacity = hurtFade; $("under").style.opacity = get(Math.floor(me.x), Math.floor(me.y + 1.6), Math.floor(me.z)) === WATER ? 0.45 : 0;
@@ -1051,7 +1353,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__life = { me, input, step, addMob, play, pause, get save() { return save; }, get state() { return state; }, get mobs() { return mobs; }, set mobs(v) { mobs = v; }, get, topOf, solid, N, chunks, setBlock, place, pick, kinds: MOBS, hurtMe, count, showChallenges, challenges: CHALLENGES, spawnMob, get aim() { return aim; }, hitMob };
+window.__life = { me, input, step, addMob, play, pause, get save() { return save; }, get state() { return state; }, get mobs() { return mobs; }, set mobs(v) { mobs = v; }, get, topOf, solid, N, chunks, setBlock, place, pick, kinds: MOBS, hurtMe, count, showChallenges, challenges: CHALLENGES, spawnMob, stepBlood, get stains() { return stains; }, get drops() { return drops; }, get fallen() { return fallen; }, get aim() { return aim; }, hitMob };
 })();
 </script>
 
