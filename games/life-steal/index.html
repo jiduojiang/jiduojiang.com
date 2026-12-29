@@ -350,7 +350,18 @@ function initGL() {
   // Things are boxes with round edges. uH = half size, uR = how round.
   const thingVS = `precision highp float; attribute vec3 aPos; attribute vec3 aN; uniform mat4 uVP; uniform mat4 uM; uniform vec3 uH; uniform float uR; varying vec3 vQ; varying vec3 vN; varying vec3 vP;
     void main() { vQ = aPos * (uH - uR) + aN * uR; vec4 p = uM * vec4(vQ, 1.); vP = p.xyz; vN = mat3(uM[0].xyz, uM[1].xyz, uM[2].xyz) * aN; gl_Position = uVP * p; }`;
-  thing = program(thingVS, LIGHT + `varying vec3 vQ; varying vec3 vN; varying vec3 vP; uniform vec3 uColor; uniform vec4 uFlash; uniform float uPlain, uShine, uHand;
+  thing = program(thingVS, LIGHT + `varying vec3 vQ; varying vec3 vN; varying vec3 vP; uniform vec3 uColor, uBlood, uDown; uniform vec4 uFlash, uWound[5]; uniform float uPlain, uShine, uHand, uWounds, uRun;
+    // Wet blood on a body: a spot at every wound, and thin lines running down from it
+    float bloody() {
+      float b = 0., rough = (n3(vP * 26.) - .5) * .5 + (n3(vP * 9.) - .5) * .5;
+      for (int i = 0; i < 5; i++) {
+        if (float(i) >= uWounds) break;
+        vec3 q = vP - uWound[i].xyz; float r = uWound[i].w, down = dot(q, uDown); vec3 side = q - uDown * down; float len = uRun * (.6 + .4 * fract(float(i) * .37 + .3));
+        b = max(b, 1. - length(q) / r + rough * .7);
+        if (down > 0. && down < len) { float w = length(side + (n3(vec3(down * 9., float(i) * 5., 1.)) - .5) * .05); b = max(b, (1. - w / (r * (.62 - .3 * down / len))) * 1.2 + rough * .4); }
+      }
+      return smoothstep(.02, .22, b);
+    }
     void main() {
       if (uPlain > .5) { gl_FragColor = vec4(uColor, 1.); return; }
       vec3 c = pow(uColor, vec3(2.2)), n = normalize(vN), v = normalize(uHand > .5 ? -vP : uEye - vP), sun = uHand > .5 ? normalize(vec3(.3, .8, .5)) : uSun;
@@ -362,18 +373,32 @@ function initGL() {
       float rim = pow(1. - max(dot(n, v), 0.), 3.); r += uAmb * rim * .16;
       r += uShine * (skyCol(reflect(-v, n)) * (.12 + .5 * rim) + uSunCol * s * pow(max(dot(n, normalize(v + sun)), 0.), 70.) * .9);
       if (uShine < 0.) r = c * 2.2;
+      if (uWounds > .5) {
+        float b = bloody(); vec3 m = normalize(vN + (n3(vP * 34.) - .5) * .25); float edge = pow(1. - max(dot(m, v), 0.), 5.);
+        vec3 wet = uBlood * (uAmb * .9 + uSunCol * s * max(dot(m, sun), 0.)) + skyCol(reflect(-v, m)) * (.02 + .3 * edge) + uSunCol * s * pow(max(dot(m, normalize(v + sun)), 0.), 90.) * .35;
+        r = mix(r, wet, b * .94);
+      }
       r = mix(r, pow(uFlash.rgb, vec3(2.2)) * (uAmb + uSunCol * .4), uFlash.a);
       gl_FragColor = vec4(tone(uHand > .5 ? r : haze(r, vP)), 1.);
     }`, ["aPos", "aN"]);
   thingDark = program(thingVS, "precision mediump float; void main() { gl_FragColor = vec4(1.); }", ["aPos", "aN"]);
-  // Puddles: many round spots that flow together, wet and shiny
-  gore = program(`precision highp float; attribute vec3 aPos; attribute vec3 aN; uniform mat4 uVP; varying vec3 vP; varying vec2 vC; void main() { vP = aPos; vC = aN.xy; gl_Position = uVP * vec4(aPos, 1.); }`, LIGHT + `varying vec3 vP; varying vec2 vC; uniform vec3 uColor;
+  // Puddles: liquid with a smooth, round edge. aAmount = how much blood is at the four corners of the square, aDeep = how deep, aBorn = when it fell.
+  gore = program(`precision highp float; attribute vec3 aPos; attribute vec2 aUv; attribute vec4 aAmount; attribute vec2 aDeep; uniform mat4 uVP; varying vec3 vP; varying vec2 vU, vDeep; varying vec4 vA; void main() { vP = aPos; vU = aUv; vA = aAmount; vDeep = aDeep; gl_Position = uVP * vec4(aPos, 1.); }`, LIGHT + `varying vec3 vP; varying vec2 vU, vDeep; varying vec4 vA; uniform vec3 uThin, uThick; uniform float uCell;
     void main() {
-      float r = length(vC) + (n3(vec3(vP.xz * 7., 1.)) - .5) * .5; if (r > .92) discard;
-      vec3 v = normalize(uEye - vP), n = normalize(vec3(n3(vec3(vP.xz * 5., 3.)) - .5, 3.5, n3(vec3(vP.xz * 5., 8.)) - .5)); float s = sunlit(vP, vec3(0., 1., 0.)), f = .015 + .22 * pow(1. - max(dot(n, v), 0.), 5.);
-      vec3 c = uColor * (.65 + .5 * n3(vec3(vP.xz * 2.2, 5.))) * (uAmb + uSunCol * s * max(uSun.y, 0.)) + skyCol(reflect(-v, n)) * f + uSunCol * s * pow(max(dot(n, normalize(v + uSun)), 0.), 160.) * .7;
-      gl_FragColor = vec4(tone(haze(c, vP)), 1.);
-    }`, ["aPos", "aN"]);
+      vec2 u = vU * vU * (3. - 2. * vU), du = 6. * vU * (1. - vU) * uCell;
+      float d = mix(mix(vA.x, vA.y, u.x), mix(vA.z, vA.w, u.x), u.y) + (n3(vec3(vP.xz * 6., 1.)) - .5) * .2 + (n3(vec3(vP.xz * 24., 4.)) - .5) * .05;
+      float a = smoothstep(.15, .2, d); if (a < .02) discard;
+      // The edge of a liquid is round, the middle is flat like a mirror
+      vec2 way = vec2(mix(vA.y - vA.x, vA.w - vA.z, u.y) * du.x, mix(vA.z - vA.x, vA.w - vA.y, u.x) * du.y); float rim = 1. - smoothstep(.17, .6, d);
+      vec2 small = vec2(n3(vec3(vP.xz * 6., 3.)), n3(vec3(vP.xz * 6., 8.))) - .5;
+      float dry = 1. - exp(-max(uTime - vDeep.y, 0.) / 140.);
+      vec3 v = normalize(uEye - vP), n = normalize(vec3(-way.x * rim * .16 + small.x * .07, 1., -way.y * rim * .16 + small.y * .07));
+      float s = sunlit(vP, vec3(0., 1., 0.)), f = .025 + .3 * pow(1. - max(dot(n, v), 0.), 5.) / (1. + .25 * length(uEye - vP)); vec3 m = reflect(-v, n), h = normalize(v + uSun); m.y = abs(m.y);
+      vec3 c = mix(uThin, uThick, smoothstep(.15, .85, vDeep.x + (n3(vec3(vP.xz * 3., 5.)) - .5) * .25) * (1. - rim * .6));
+      c = mix(c, c * vec3(.5, .62, .55), dry);
+      c = c * (uAmb + uSunCol * s * max(dot(n, uSun), 0.)) + (skyCol(m) * f + uSunCol * s * (pow(max(dot(n, h), 0.), 1400.) * 2.4 + pow(max(dot(n, h), 0.), 60.) * .035)) * mix(1., .18, dry);
+      gl_FragColor = vec4(tone(haze(c, vP)), a * mix(.8, .97, smoothstep(.16, .5, d)));
+    }`, ["aPos", "aUv", "aAmount", "aDeep"]);
   water = program(`precision highp float; attribute vec3 aPos; attribute float aDeep; uniform mat4 uVP; varying vec3 vP; varying float vDeep; void main() { vP = aPos; vDeep = aDeep; gl_Position = uVP * vec4(aPos, 1.); }`, LIGHT + `varying vec3 vP; varying float vDeep; uniform vec3 uDeep, uShallow;
     float wave(vec2 p) { return n3(vec3(p * .55 + uTime * .22, uTime * .35)) * .6 + n3(vec3(p * 1.7 - uTime * .35, uTime * .6)) * .28 + n3(vec3(p * 4.3 + uTime * .5, uTime)) * .12; }
     void main() {
@@ -651,6 +676,7 @@ function meshChunk(ch) {
 }
 function setBlock(x, y, z, b) {
   world[at(x, y, z)] = b; save.edits[at(x, y, z)] = b; saveSoon ||= 2; checkColumn(x, z);
+  for (const q of stains.values()) if (Math.abs(q.bx - x) < 3 && Math.abs(q.bz - z) < 3) changed(q.cx, q.cz); // the ground under the blood moved
   for (const ch of chunks) if (x >= ch.x - 2 && x <= ch.x + CH + 1 && z >= ch.z - 2 && z <= ch.z + CH + 1) { ch.dirty = true; ch.now = !!ch.solid; }
 }
 
@@ -871,24 +897,24 @@ let best = Math.max(save.hearts, save.best || 0), slot = 0, state = "menu", cloc
 const input = { keys: new Set(), hit: false, sx: 0, sz: 0, jump: false };
 const DAY = 150, NIGHT = 80;
 // ─── Bleeding and falling over ──────────────────────────────
-// Wounds sit on the body and drip. Drops paint small square stains, and full squares spill over, so puddles grow.
-const BLOOD = shade(RED, 0.68), CELL = 6, REST = 9, MOST_BLOOD = 12000, MOST_BODIES = 200;
+// Wounds sit on the body and drip. Drops fill small squares on the ground, and full squares spill over, so puddles grow. drawBlood makes one smooth liquid out of them.
+const BLOOD = RED.map((v) => v ** 3 * 0.5), CELL = 9, REST = 9, MOST_BLOOD = 12000, MOST_BODIES = 200;
 let drops = [], stains = new Map(), fallen = null, bodies = [], bodyCheck = 0; // blood and bodies stay where they are
-const puddle = { buf: null, count: 0, wait: 0, old: true };
+const puddle = { buf: null, wait: 0, room: 0, used: 0, free: [], data: null, squares: new Map(), changed: new Set() };
 // The body, not the head: the lowest of the big parts.
 const trunkOf = (k) => { const vol = (q) => q[1][0] * q[1][1] * q[1][2], all = k.parts.filter((q) => !q[3]), most = Math.max(...all.map(vol)); return all.filter((q) => vol(q) > most * 0.5).sort((a, b) => a[0][1] - b[0][1])[0]; };
 function wound(m, wx, wz) {
   const c = Math.cos(m.yaw), n = Math.sin(m.yaw), lx = wx * c - wz * n, lz = wx * n + wz * c, [p, size3] = m.k.trunk ||= trunkOf(m.k), hx = size3[0] / 2, hz = size3[2] / 2;
   const side = hx / (Math.abs(lx) || 1e-6) < hz / (Math.abs(lz) || 1e-6), y = p[1] + rnd(-0.28, 0.32) * size3[1];
-  const at3 = side ? [p[0] + Math.sign(lx) * hx, y, p[2] + rnd(-0.6, 0.6) * hz] : [p[0] + rnd(-0.6, 0.6) * hx, y, p[2] + (Math.sign(lz) || 1) * hz];
-  (m.wounds ||= []).push({ at: at3, side, s: rnd(0.12, 0.18), run: 0 });
+  const at3 = side ? [p[0] + Math.sign(lx) * hx * 0.9, y, p[2] + rnd(-0.6, 0.6) * hz] : [p[0] + rnd(-0.6, 0.6) * hx, y, p[2] + (Math.sign(lz) || 1) * hz * 0.9];
+  (m.wounds ||= []).push({ at: at3, s: rnd(0.13, 0.19) * (m.k.big ? 1.15 : 0.9) });
   if (m.wounds.length > 5) m.wounds.shift();
   m.bleed = Math.min(5, (m.bleed || 0) + 2.2);
 }
 function drip(m, dt) {
   if (!(m.bleed > 0) || !m.wounds) return;
   m.bleed -= dt; m.drops = (m.drops || 0) + dt * (m.dead ? (m.k.big || m === fallen ? 26 : 13) : 9);
-  for (const w of m.wounds) w.run = Math.min(0.3, w.run + dt * 0.25);
+  m.run = Math.min(m.k.big ? 1 : 0.5, (m.run || 0) + dt * 0.16);
   if (m.drops < 1) return;
   const pose = poseOf(m);
   while (m.drops >= 1) {
@@ -897,18 +923,27 @@ function drip(m, dt) {
     addDrop(q(0) + rnd(-0.05, 0.05), q(1), q(2) + rnd(-0.05, 0.05));
   }
 }
-function addDrop(x, y, z, small = 1) { if (drops.length < 140) drops.push({ x, y, z, vx: rnd(-0.25, 0.25), vy: rnd(-0.4, 0.2), vz: rnd(-0.25, 0.25), s: rnd(0.045, 0.085) * small, life: 3, color: shade(BLOOD, rnd(0.85, 1.12)) }); }
+function addDrop(x, y, z, small = 1) { if (drops.length < 140) drops.push({ x, y, z, vx: rnd(-0.25, 0.25), vy: rnd(-0.4, 0.2), vz: rnd(-0.25, 0.25), s: rnd(0.045, 0.085) * small, life: 3 }); }
+const square = (cx, y, cz) => (cx + cz * N * CELL) * 64 + y;
+// Where blood lies in this block column, near height y. Blood flows over soft hills, but not up real blocks. -1 = nowhere.
+function bloodY(bx, y, bz) {
+  if (bx < 0 || bz < 0 || bx >= N || bz >= N) return -1;
+  const lies = (q) => solid(bx, q - 1, bz) && !solid(bx, q, bz) && get(bx, q, bz) !== WATER, h = natTop[bx + bz * N] + 1;
+  return lies(y) ? y : Math.abs(h - y) === 1 && !crisp[bx + bz * N] && lies(h) ? h : -1;
+}
+function changed(cx, cz) { for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) puddle.changed.add(cx + i + (cz + j) * N * CELL); }
 function stain(x, y, z) {
-  let cx = Math.floor(x * CELL), cz = Math.floor(z * CELL);
-  for (let i = 0; i < 40; i++) {
-    const key = cx + "," + y + "," + cz, bx = Math.floor(cx / CELL), bz = Math.floor(cz / CELL);
-    if (solid(bx, y - 1, bz) && !solid(bx, y, bz) && get(bx, y, bz) !== WATER) {
-      const old = stains.get(key);
+  const sx = Math.floor(x * CELL), sz = Math.floor(z * CELL); let cx = sx, cz = sz, cy = y;
+  for (let i = 0; i < 60; i++) {
+    const bx = Math.floor(cx / CELL), bz = Math.floor(cz / CELL), q = bloodY(bx, cy, bz);
+    if (q >= 0) {
+      const key = square(cx, q, cz), old = stains.get(key); cy = q;
       if (!old) {
-        if (stains.size >= MOST_BLOOD) stains.delete(stains.keys().next().value);
-        stains.set(key, { x: (cx + 0.5) / CELL, y, z: (cz + 0.5) / CELL, bx, bz }); puddle.old = true; return;
+        if (stains.size >= MOST_BLOOD) { const [first, f] = stains.entries().next().value; stains.delete(first); changed(f.cx, f.cz); }
+        stains.set(key, { cx, cz, y: q, bx, bz, much: rnd(0.5, 1), born: wind }); changed(cx, cz); return;
       }
-    } else { cx = Math.floor(x * CELL); cz = Math.floor(z * CELL); }
+      if (wind - old.born > 4) { old.born = wind; changed(cx, cz); }
+    } else { cx = sx; cz = sz; cy = y; }
     if (Math.random() < 0.5) cx += Math.random() < 0.5 ? 1 : -1; else cz += Math.random() < 0.5 ? 1 : -1;
   }
 }
@@ -925,7 +960,7 @@ function stepBlood(dt) {
   const look = (bodyCheck -= dt) <= 0; if (look) bodyCheck = 0.4;
   for (const m of bodies) if (look || m.moving) { const y = m.y; moveBody(m, dt); m.moving = Math.abs(m.y - y) > 0.0005; const sy = m.y + lift(m.x, m.y, m.z); if (m.moving || Math.abs(sy - m.sy) > 0.001) { m.sy = sy; m.cast = null; } }
   // Blood only goes away with the block it is on.
-  if (look) for (const [key, q] of stains) if (!solid(q.bx, q.y - 1, q.bz) || solid(q.bx, q.y, q.bz)) { stains.delete(key); puddle.old = true; }
+  if (look) for (const [key, q] of stains) if (!solid(q.bx, q.y - 1, q.bz) || solid(q.bx, q.y, q.bz)) { stains.delete(key); changed(q.cx, q.cz); }
 }
 function rest(m) {
   Object.assign(m, { dead: Math.max(m.dead, 3), yaw: m.layYaw, vx: 0, vz: 0, flash: 0, bleed: 0, cast: null });
@@ -1146,7 +1181,7 @@ function startThings(vp, dark, hand = 0) {
   brush = dark ? thingDark : thing; if (dark) gl.useProgram(brush.p); else setLight(brush);
   gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3); gl.disableVertexAttribArray(4);
   cubeNow = null; gl.uniformMatrix4fv(brush.u.uVP, false, vp);
-  if (!dark) { gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0); gl.uniform1f(thing.u.uPlain, 0); gl.uniform1f(thing.u.uHand, hand); }
+  if (!dark) { gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0); gl.uniform1f(thing.u.uPlain, 0); gl.uniform1f(thing.u.uHand, hand); gl.uniform1f(thing.u.uWounds, 0); }
 }
 // soft: how round the edges are (0 = sharp box). shine: 0 = fur, 1 = metal, -1 = glows by itself
 function cube(m, s, color, soft = 0, shine = 0) {
@@ -1157,13 +1192,23 @@ function cube(m, s, color, soft = 0, shine = 0) {
   if (brush === thing) { gl.uniform3fv(thing.u.uColor, color); gl.uniform1f(thing.u.uShine, shine); }
   gl.drawArrays(gl.TRIANGLES, 0, round ? ROUND : 36);
 }
+function bloodOn(m) {
+  if (brush !== thing) return;
+  const n = (m && m.spotCount) || 0; gl.uniform1f(thing.u.uWounds, n); if (!n) return;
+  gl.uniform4fv(thing.u["uWound[0]"], m.spots); gl.uniform3fv(thing.u.uDown, m.down); gl.uniform1f(thing.u.uRun, m.run || 0.01); gl.uniform3fv(thing.u.uBlood, lin(BLOOD));
+}
 function drawMob(m) {
   const grow = m.fuse ? 1 + 0.12 * m.fuse * (1 + 0.3 * Math.sin(m.fuse * 30)) : 1;
   const hop = m.dead || m.type === "spider" ? 0 : Math.abs(Math.cos(m.walk)) * Math.min(0.05, Math.hypot(m.vx, m.vz) * 0.02) * (m.k.big ? 1.6 : 1), base = chain(poseOf(m), move(0, hop, 0), size(grow, grow, grow));
   const swing = Math.sin(m.walk) * Math.min(0.7, Math.hypot(m.vx, m.vz) * 0.3), white = m.fuse && Math.sin(m.fuse * 22) > 0;
   if (brush === thing) gl.uniform4f(thing.u.uFlash, ...(white ? W : RED), white ? 0.7 : m.flash * 0.6);
   const breath = m.dead ? 1 : 1 + 0.012 * Math.sin(clock * 2.4 + m.w * 30), soft = m.type === "golem" ? 0.26 : m.type === "warden" ? 0.42 : 0.5, metal = m.type === "golem" ? 0.45 : 0;
-  for (const w of m.wounds || []) for (const [dx, wide, top, tall] of [[0, w.s, w.s / 2, w.s], [w.s * 0.2, w.s * 0.4, 0, w.s * 0.5 + w.run]]) cube(mul(base, move(w.at[0] + (w.side ? 0 : dx), w.at[1] + top - tall / 2, w.at[2] + (w.side ? dx : 0))), w.side ? [0.05, tall, wide] : [wide, tall, 0.05], BLOOD);
+  if (m.wounds) {
+    m.spots ||= new Float32Array(20); const last = m.wounds.slice(-5);
+    last.forEach(({ at: [x, y, z], s }, i) => { for (let q = 0; q < 3; q++) m.spots[i * 4 + q] = base[q] * x + base[4 + q] * y + base[8 + q] * z + base[12 + q]; m.spots[i * 4 + 3] = s; });
+    m.down = [-base[4], -base[5], -base[6]]; m.spotCount = last.length;
+  }
+  bloodOn(m);
   for (const [p, s, color, k, py] of m.k.parts) {
     const shine = color === GLOW || (m.k.big && color === RED) ? -1 : color === VINE ? 0 : color === INK && s[0] < 0.2 ? 0.35 : metal;
     if (!k) { cube(chain(base, move(...p), size(breath, breath, breath)), s, color, soft, shine); continue; }
@@ -1172,6 +1217,7 @@ function drawMob(m) {
     const a = Math.abs(k) === 3 ? swing * k * 0.3 - lift * 2.6 : k === 2 ? (m.dead ? 0 : -1.45) + Math.sin(clock * 2 + p[0]) * 0.06 : swing * k;
     cube(chain(base, move(p[0], py, p[2]), rotX(a), move(0, p[1] - py, 0)), s, color, soft, shine);
   }
+  bloodOn(null);
 }
 function bindLand(buf) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); [[3, 0], [2, 12], [1, 20], [1, 24], [3, 28]].forEach(([n, from], i) => gl.vertexAttribPointer(i, n, gl.FLOAT, false, FLOATS * 4, from)); }
 function startLand(vp, dark, hand = 0) {
@@ -1212,23 +1258,52 @@ let record = null, seen = [];
 function drawBody(m) {
   if (!m.cast) { record = m.cast = []; drawMob(m); record = null; }
   if (brush === thing) gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0);
+  bloodOn(m);
   const near = m.far < 18; for (const [p, s, color, soft, shine] of m.cast) cube(p, s, color, near ? soft : 0, shine);
+  bloodOn(null);
 }
-// All blood squares together are one shape.
-function drawBlood(dt) {
-  if ((puddle.wait -= dt) <= 0 && puddle.old) {
-    puddle.old = false; puddle.wait = 0.12; puddle.count = stains.size * 6;
-    const v = new Float32Array(puddle.count * 6), h = 1.3 / CELL; let i = 0;
-    for (const q of stains.values()) {
-      const hill = q.y === natTop[q.bx + q.bz * N] + 1;
-      for (const [a, b] of [[-1, -1], [-1, 1], [1, 1], [-1, -1], [1, 1], [1, -1]]) { const x = q.x + a * h, z = q.z + b * h; v[i] = x; v[i + 1] = (hill ? groundIn(q.bx, q.bz, clamp(x - q.bx, -0.2, 1.2), clamp(z - q.bz, -0.2, 1.2)) : q.y) + 0.02; v[i + 2] = z; v[i + 3] = a; v[i + 4] = b; i += 6; }
+// All blood is one shape with a place (slot) for every square, so only squares that changed are made again.
+const SLOT = 6 * 11;
+// Move the corners a bit, so nobody sees the squares. Not at the edge of a block.
+const shift = (a, b, seed) => (a % CELL ? (hash(a * 1.3 + b * 0.7, seed + b) - 0.5) * 0.7 : 0);
+function makeSquare(cx, cz) {
+  const L = CELL, bx = Math.floor(cx / L), bz = Math.floor(cz / L), id = cx + cz * N * L, out = [];
+  // Blood here, or right next to here on the same ground
+  const levels = new Set(); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of heights(cx + i, cz + j)) { const y = bloodY(bx, q, bz); if (y >= 0) levels.add(y); }
+  for (const y of levels) {
+    const near = []; for (let j = -2; j < 3; j++) for (let i = -2; i < 3; i++) { const qx = Math.floor((cx + i) / L), qz = Math.floor((cz + j) / L), q = qx === bx && qz === bz ? y : bloodY(qx, y, qz); near.push(q < 0 ? null : stains.get(square(cx + i, q, cz + j))); }
+    const much = [], deep = [], born = [];
+    for (const j of [0, 1]) for (const i of [0, 1]) {
+      let a = 0, b = 0, t = 0, n = 0;
+      for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) { const q = near[Math.min(4, i + u) + Math.min(4, j + v) * 5]; if (!q) continue; b += q.much; t += q.born; n++; if ((u === 1 || u === 2) && (v === 1 || v === 2)) a += q.much; }
+      much.push(Math.min(1, a * 0.5)); deep.push(b / 13); born.push(n ? t / n : 0);
     }
-    puddle.buf ||= gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, puddle.buf); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); cubeNow = null;
+    if (Math.max(...much) < 0.1) continue;
+    const hill = y === natTop[bx + bz * N] + 1 && !crisp[bx + bz * N];
+    for (const [i, j] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { const gx = cx + i, gz = cz + j, u = (gx + shift(gx, gz, 81)) / L - bx, v = (gz + shift(gz, gx, 82)) / L - bz, k = i + j * 2; out.push(bx + u, (hill ? groundIn(bx, bz, u, v) : y) + 0.022, bz + v, i, j, ...much, deep[k], born[k]); }
   }
-  if (!puddle.count) return;
-  setLight(gore); gl.uniformMatrix4fv(gore.u.uVP, false, VP); gl.uniform3fv(gore.u.uColor, lin(mix(shade(RED, 0.42), shade(INK, 0.5), 0.3)));
-  cubeNow = null; useCube(puddle.buf);
-  gl.drawArrays(gl.TRIANGLES, 0, puddle.count); startThings(VP);
+  return [id, out];
+}
+const heights = (cx, cz) => { const bx = Math.floor(cx / CELL), bz = Math.floor(cz / CELL), h = natTop[bx + bz * N] + 1, all = []; for (let y = 1; y < H; y++) if ((y === h || crisp[bx + bz * N]) && stains.has(square(cx, y, cz))) all.push(y); return all; };
+function drawBlood(dt) {
+  const p = puddle;
+  if ((p.wait -= dt) <= 0 && p.changed.size) {
+    p.wait = 0.08; let from = Infinity, to = 0, grown = false;
+    for (const id of p.changed) {
+      const cx = id % (N * CELL), cz = Math.floor(id / (N * CELL)), [, v] = makeSquare(cx, cz), slots = p.squares.get(id) || [], want = v.length / SLOT;
+      while (slots.length < want) slots.push(p.free.length ? p.free.pop() : p.used++);
+      if (p.used > p.room) { p.room = Math.max(512, p.used * 2); const d = new Float32Array(p.room * SLOT); if (p.data) d.set(p.data); p.data = d; grown = true; }
+      slots.forEach((q, i) => { if (i < want) p.data.set(v.slice(i * SLOT, (i + 1) * SLOT), q * SLOT); else { p.data.fill(0, q * SLOT, (q + 1) * SLOT); p.free.push(q); } from = Math.min(from, q); to = Math.max(to, q + 1); });
+      slots.length = want; if (want) p.squares.set(id, slots); else p.squares.delete(id);
+    }
+    p.changed.clear(); p.buf ||= gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, p.buf); cubeNow = null;
+    if (grown) gl.bufferData(gl.ARRAY_BUFFER, p.data, gl.DYNAMIC_DRAW); else if (to > from) gl.bufferSubData(gl.ARRAY_BUFFER, from * SLOT * 4, p.data.subarray(from * SLOT, to * SLOT));
+  }
+  if (!p.squares.size) return;
+  setLight(gore); gl.uniformMatrix4fv(gore.u.uVP, false, VP); gl.uniform1f(gore.u.uCell, CELL);
+  gl.uniform3fv(gore.u.uThin, lin(BLOOD, 1.05)); gl.uniform3fv(gore.u.uThick, lin(BLOOD, 0.42));
+  gl.bindBuffer(gl.ARRAY_BUFFER, p.buf); [[3, 0], [2, 12], [4, 20], [2, 36]].forEach(([n, at0], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 44, at0); }); gl.disableVertexAttribArray(4);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLES, 0, p.used * 6); gl.disable(gl.BLEND); startThings(VP);
 }
 // A few birds fly around high up
 function drawBirds() {
@@ -1321,7 +1396,7 @@ function render(dt) {
   }
   gl.uniform1f(thing.u.uPlain, 0);
   for (const r of arrows) cube(chain(move(r.x, r.y, r.z), rotY(Math.atan2(r.vx, r.vz)), rotX(-Math.atan2(r.vy, Math.hypot(r.vx, r.vz)))), [0.05, 0.05, 0.7], BROWN);
-  for (const d of drops) cube(move(d.x, d.y, d.z), [d.s, d.s * 1.7, d.s], d.color);
+  tiny = true; for (const d of drops) { const long = 1.1 + Math.min(2.2, Math.abs(d.vy) * 0.3); cube(move(d.x, d.y, d.z), [d.s * 0.8, d.s * long, d.s * 0.8], BLOOD, 0.5, 0.5); } tiny = false;
   drawBlood(dt);
   for (const b of bits) cube(move(b.x, b.y, b.z), [b.s, b.s, b.s], b.color, 0.4);
   if (!glow.night) drawBirds();
@@ -1446,7 +1521,7 @@ function showPanel(html, buttons) {
   const p = $("panel"); p.hidden = false; p.innerHTML = `<div class="panel">${html}<div class="row"></div></div>`;
   for (const [label, cls, fn] of buttons) { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = label; b.addEventListener("click", () => fn(b)); p.querySelector(".row").append(b); }
 }
-const startOver = ["Start over", "btn btn--ghost", (b) => { if (!sure) { sure = true; b.textContent = "Really? Tap again"; return; } save = fresh(); best = START_HEARTS; shownHearts = 0; slot = 0; writeSave(); loadWorld(); chunks.forEach((c) => { c.dirty = true; }); respawn(); bodies = []; stains.clear(); puddle.old = true; play(); }];
+const startOver = ["Start over", "btn btn--ghost", (b) => { if (!sure) { sure = true; b.textContent = "Really? Tap again"; return; } save = fresh(); best = START_HEARTS; shownHearts = 0; slot = 0; writeSave(); loadWorld(); chunks.forEach((c) => { c.dirty = true; }); respawn(); bodies = []; for (const q of stains.values()) changed(q.cx, q.cz); stains.clear(); play(); }];
 function menu() {
   state = "menu"; sure = false; $("hud").hidden = true;
   const old = save.kills > 0 || gifted() || Object.keys(save.edits).length > 0;
