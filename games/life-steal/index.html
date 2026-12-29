@@ -500,7 +500,7 @@ const SWORDS = [{ at: 0, name: "Wooden sword", color: mix(BROWN, SUN, 0.35), hit
 const swordTier = () => { let t = 0; SWORDS.forEach((s, i) => { if (best >= s.at) t = i; }); return t; };
 const SLOTS = [0, DIRT, ROCK, SAND, LOG, LEAVES];
 const me = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, w: 0.3, h: 1.75, yaw: 0, pitch: 0, hp: 20, alive: true, safe: 0, swing: 0, bob: 0, fallFrom: 0 };
-let best = Math.max(save.hearts, save.best || 0), slot = 0, state = "menu", clock = 0, shake = 0, dig = null, aim = null, nextHit = 0, quiet = 0, heartRain = 1, spawnTimer = 0;
+let best = Math.max(save.hearts, save.best || 0), slot = 0, state = "menu", clock = 0, shake = 0, dig = null, aim = null, nextHit = 0, quiet = 0, heartRain = 0, spawnTimer = 0;
 const input = { keys: new Set(), hit: false, sx: 0, sz: 0, jump: false };
 const DAY = 150, NIGHT = 80;
 const nightness = () => { const t = save.clock % (DAY + NIGHT); return smooth(DAY - 14, DAY, t) * (1 - smooth(DAY + NIGHT - 12, DAY + NIGHT, t)); };
@@ -609,8 +609,11 @@ function step(dt) {
   me.safe = Math.max(0, me.safe - dt); me.swing = Math.max(0, me.swing - dt * 4); shake = Math.max(0, shake - dt * 1.5);
   // Hearts slowly fill up again when nobody hurts you.
   if ((quiet -= dt) <= 0 && me.hp < save.hearts * 2) { quiet = 1.6; me.hp = Math.min(save.hearts * 2, me.hp + 1); drawHearts(); }
-  // With the secret gift, a new heart comes every second, no mobs needed.
-  if (gifted() && (heartRain -= dt) <= 0) { heartRain += 1; save.bonus = (BigInt(save.bonus) + 1n).toString(); saveSoon ||= 3; drawHearts(); }
+  // With the secret gift, about a million hearts rain in every second, no mobs needed.
+  if (gifted() && (heartRain -= dt) <= 0) {
+    heartRain = Math.max(0, heartRain + 0.05); save.bonus = (BigInt(save.bonus) + 54321n).toString(); saveSoon ||= 3;
+    const box = document.querySelector("#hearts b"); if (box) box.textContent = heartsNow();
+  }
   useHand(dt);
   for (const m of mobs) { updateMob(m, dt); if (!me.alive) return; }
   mobs = mobs.filter((m) => !m.gone);
@@ -752,11 +755,12 @@ function paintHeart(fill) {
 }
 const HEART_ART = [0, 0.55, 1].map(paintHeart);
 let shownHearts = 0;
+const heartsNow = () => (BigInt(allHearts()) - BigInt(save.hearts - Math.ceil(Math.max(0, me.hp) / 2))).toString();
 function drawHearts() {
   const box = $("hearts"), n = save.hearts, hp = Math.max(0, me.hp), old = shownHearts;
   box.className = "hearts" + (n > 30 || gifted() ? " is-many" : "") + (hp <= 6 && me.alive && !gifted() ? " is-low" : "");
   const art = (i) => HEART_ART[hp >= i * 2 + 2 ? 2 : hp > i * 2 ? 1 : 0];
-  box.innerHTML = gifted() ? `<i style='background-image:${HEART_ART[2]}'></i><b>${BigInt(allHearts()) - BigInt(n - Math.ceil(hp / 2))}</b>` : n > 80 ? `<i style='background-image:${HEART_ART[2]}'></i><b>${Math.ceil(hp / 2)} / ${n}</b>` : Array.from({ length: n }, (_, i) => `<i${old && i >= old ? ' class="is-new"' : ""} style='background-image:${art(i)}'></i>`).join("");
+  box.innerHTML = gifted() ? `<i style='background-image:${HEART_ART[2]}'></i><b>${heartsNow()}</b>` : n > 80 ? `<i style='background-image:${HEART_ART[2]}'></i><b>${Math.ceil(hp / 2)} / ${n}</b>` : Array.from({ length: n }, (_, i) => `<i${old && i >= old ? ' class="is-new"' : ""} style='background-image:${art(i)}'></i>`).join("");
   shownHearts = n;
   $("chipKills").textContent = `💀 ${save.kills} mob${save.kills === 1 ? "" : "s"}${gifted() ? "" : " · ❤️ " + n}`;
 }
