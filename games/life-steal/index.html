@@ -50,6 +50,7 @@
   .hearts b { background: var(--surface); border: 2px solid var(--ink); border-radius: var(--r-pill); padding: 1px 10px; margin-left: 4px; font-size: var(--t-md); }
   .hearts b { overflow-wrap: anywhere; max-width: calc(100% - 30px); border-radius: var(--r-md); }
   .hearts.is-many:has(b) { flex-wrap: nowrap; width: 560px; }
+  .bottom:has(.is-many) { align-items: center; }
   .panel p { overflow-wrap: anywhere; }
   .hearts.is-low i { animation: shake .25s linear infinite; }
   .hearts.is-low i:nth-child(2n) { animation-delay: -.12s; }
@@ -87,6 +88,14 @@
   .panel .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
   .mobs { font-size: var(--t-xl); letter-spacing: .1em; }
 
+  .chip--btn { pointer-events: auto; cursor: pointer; background: var(--c2); font-family: inherit; color: var(--ink); }
+  .quests { list-style: none; margin: 0; padding: 2px 6px 2px 2px; width: 100%; max-height: min(44vh, 300px); overflow-y: auto; display: grid; gap: 8px; text-align: left; }
+  .quests li { display: grid; grid-template-columns: 42px 1fr; gap: 2px 10px; align-items: center; border: 2px solid var(--ink); border-radius: var(--r-md); padding: 8px 10px; background: var(--bg); }
+  .quests li.is-done { background: var(--c4); }
+  .quests .icon { grid-row: span 2; font-size: 26px; text-align: center; line-height: 1.1; }
+  .quests b { line-height: 1.2; }
+  .quests small { font-size: var(--t-sm); display: flex; flex-wrap: wrap; gap: 2px 12px; }
+
   .touch { position: absolute; inset: 0; }
   .stick { position: absolute; left: 14px; bottom: 84px; width: 112px; height: 112px; border-radius: 50%; border: var(--stroke); background: rgba(255,255,255,.4); pointer-events: auto; touch-action: none; }
   .stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: var(--stroke); background: var(--surface); }
@@ -110,6 +119,7 @@
     .stage { aspect-ratio: 3 / 4; max-height: 80vh; }
     .slot { width: 42px; height: 42px; }
     .panel { padding: 16px; gap: 10px; }
+    .quests { max-height: 236px; }
   }
 </style>
 </head>
@@ -140,7 +150,7 @@
         <div class="under" id="under"></div>
         <div class="hurt" id="hurt"></div>
         <div class="cross" id="cross"></div>
-        <div class="chips"><span class="chip" id="chipKills"></span><span class="chip" id="chipSword"></span><span class="chip" id="chipTime"></span><span class="chip" id="chipHome" hidden>🏠 <b id="homeArrow">⬆</b> <span id="homeFar"></span></span></div>
+        <div class="chips"><span class="chip" id="chipKills"></span><span class="chip" id="chipSword"></span><span class="chip" id="chipTime"></span><button class="chip chip--btn" id="chipQuests" type="button"></button><span class="chip" id="chipHome" hidden>🏠 <b id="homeArrow">⬆</b> <span id="homeFar"></span></span></div>
         <button class="pause-btn" id="pauseBtn" type="button" aria-label="Pause">⏸️</button>
         <div class="toast" id="toast"></div>
         <div class="touch" id="touch" hidden>
@@ -158,7 +168,7 @@
     </div>
     <div class="keys" id="keys">
       <span><kbd>W A S D</kbd> move</span><span><kbd>Mouse</kbd> look</span><span><kbd>Click</kbd> hit · hold to dig</span>
-      <span><kbd>Right click</kbd> place block</span><span><kbd>Space</kbd> jump</span><span><kbd>Shift</kbd> run</span><span><kbd>1-6</kbd> pick</span>
+      <span><kbd>Right click</kbd> place block</span><span><kbd>Space</kbd> jump</span><span><kbd>Shift</kbd> run</span><span><kbd>1-6</kbd> pick</span><span><kbd>C</kbd> challenges</span>
     </div>
   </section>
 </main>
@@ -245,7 +255,7 @@ function buildWorld() {
 const SAVE_KEY = "life-steal-v1", START_HEARTS = 10;
 const GIFT = "10000000000000000000000000000000000000000"; // only for Jiduo: opened with his secret link
 const GIFT_LOCK = "48f2fc75969031d1f51338d0c7493037839f07108a0d55361ce3aeed2c1f9dc8"; // fingerprint of the secret code, not the code itself
-const fresh = () => ({ hearts: START_HEARTS, bonus: "0", kills: 0, inv: { [DIRT]: 10, [ROCK]: 0, [SAND]: 0, [LOG]: 0, [LEAVES]: 0 }, edits: {}, size: N, clock: 0 });
+const fresh = () => ({ hearts: START_HEARTS, bonus: "0", kills: 0, inv: { [DIRT]: 10, [ROCK]: 0, [SAND]: 0, [LOG]: 0, [LEAVES]: 0 }, edits: {}, size: N, clock: 0, count: {}, done: [] });
 let save = fresh();
 try {
   const s = JSON.parse(localStorage.getItem(SAVE_KEY));
@@ -454,21 +464,29 @@ const MOBS = {
     ...[-0.3, -0.1, 0.1, 0.3].flatMap((z, i) => [-1, 1].map((s) => [[s * 0.62, 0.3, z * 1.6], [0.8, 0.09, 0.09], shade(BUG, 1.35), i % 2 ? 0.5 * s : -0.5 * s, 0.4]))] },
   creeper: { name: "Creeper", hp: 16, w: 0.32, h: 1.6, speed: 2.5, bad: true, parts: [[[0, 1.4, 0], [0.5, 0.5, 0.5], CREEP], [[-0.12, 1.47, 0.255], [0.13, 0.13, 0.02], INK], [[0.12, 1.47, 0.255], [0.13, 0.13, 0.02], INK], [[0, 1.33, 0.255], [0.13, 0.16, 0.02], INK], [[-0.095, 1.27, 0.255], [0.07, 0.15, 0.02], INK], [[0.095, 1.27, 0.255], [0.07, 0.15, 0.02], INK], [[0, 0.77, 0], [0.48, 0.78, 0.26], CREEP], ...four(0.13, 0.38, 0.2, 0.24, shade(CREEP, 0.85))] },
 };
+// The two giants. big = strong and heavy: it lifts its arms first, so you can jump back.
+const IRON = mix(W, SOFT, 0.24), DEEP = mix(INK, mix(SKY, LEAF, 0.4), 0.3), GLOW = mix(SKY, LEAF, 0.45);
+MOBS.golem = { name: "Iron Golem", hp: 100, w: 0.6, h: 2.6, speed: 3, big: true, hit: 90, wind: 0.65, reach: 2.4, parts: [[[0, 1.55, 0], [1.1, 0.8, 0.62], IRON], [[0, 1.05, 0], [0.62, 0.24, 0.42], shade(IRON, 0.9)], [[0, 2.27, 0.1], [0.5, 0.62, 0.5], IRON], [[0, 2.13, 0.42], [0.14, 0.28, 0.16], shade(IRON, 0.85)], [[0, 2.44, 0.36], [0.4, 0.06, 0.03], SOFT],
+  [[-0.13, 2.34, 0.36], [0.1, 0.09, 0.02], RED], [[0.13, 2.34, 0.36], [0.1, 0.09, 0.02], RED], [[-0.2, 1.6, 0.32], [0.1, 0.6, 0.02], LEAF], [[0.06, 1.42, 0.32], [0.45, 0.09, 0.02], LEAF], [[0.36, 1.7, 0.32], [0.09, 0.4, 0.02], LEAF],
+  [[-0.7, 1.22, 0], [0.27, 1.5, 0.34], IRON, 3, 1.88], [[0.7, 1.22, 0], [0.27, 1.5, 0.34], IRON, -3, 1.88], [[-0.27, 0.48, 0], [0.36, 0.96, 0.34], shade(IRON, 0.92), 1, 0.96], [[0.27, 0.48, 0], [0.36, 0.96, 0.34], shade(IRON, 0.92), -1, 0.96]] };
+MOBS.warden = { name: "Warden", hp: 150, w: 0.6, h: 2.9, speed: 3.2, bad: true, big: true, hit: 100, wind: 0.8, reach: 2.7, parts: [[[0, 1.66, 0], [1.16, 1.15, 0.7], DEEP], [[0, 1.66, 0.355], [0.62, 0.78, 0.02], shade(DEEP, 0.5)], ...[1.4, 1.64, 1.88].map((y) => [[0, y, 0.365], [0.5, 0.1, 0.03], GLOW]), [[0, 2.58, 0.06], [0.94, 0.7, 0.68], DEEP], [[0, 2.42, 0.405], [0.62, 0.2, 0.02], shade(INK, 0.5)], [[-0.18, 2.42, 0.415], [0.08, 0.12, 0.02], PAPER], [[0.18, 2.42, 0.415], [0.08, 0.12, 0.02], PAPER],
+  [[-0.7, 2.86, 0], [0.5, 0.56, 0.08], DEEP], [[0.7, 2.86, 0], [0.5, 0.56, 0.08], DEEP], [[-0.7, 2.86, 0.045], [0.3, 0.34, 0.02], GLOW], [[0.7, 2.86, 0.045], [0.3, 0.34, 0.02], GLOW],
+  [[-0.76, 1.36, 0], [0.34, 1.6, 0.4], DEEP, 3, 2.1], [[0.76, 1.36, 0], [0.34, 1.6, 0.4], DEEP, -3, 2.1], [[-0.28, 0.55, 0], [0.38, 1.1, 0.4], shade(DEEP, 0.85), 1, 1.1], [[0.28, 0.55, 0], [0.38, 1.1, 0.4], shade(DEEP, 0.85), -1, 1.1]] };
 const KIND = ["pig", "cow", "sheep", "chicken"], MEAN = ["zombie", "zombie", "skeleton", "spider", "creeper"];
-let mobs = [], arrows = [], bits = [];
+let mobs = [], arrows = [], bits = [], giantAt = {};
 
 function addMob(type, x, z) {
   const k = MOBS[type], m = { type, k, x: x + 0.5, y: topOf(x, z) + 1, z: z + 0.5, vx: 0, vy: 0, vz: 0, w: k.w, h: k.h, hp: k.hp, yaw: rnd(0, TAU), walk: 0, think: 0, go: null, flash: 0, wait: rnd(0.5, 1.5), dead: 0, fuse: 0, scare: 0 };
   mobs.push(m); return m;
 }
-function spawnMob(bad, near) {
+function spawnMob(bad, near, type) {
   for (let i = 0; i < 12; i++) {
     const a = rnd(0, TAU), r = near ? rnd(6, 20) : rnd(14, 30), x = Math.floor(me.x + Math.cos(a) * r), z = Math.floor(me.z + Math.sin(a) * r);
     if (x < 3 || z < 3 || x > N - 4 || z > N - 4) continue;
     const y = topOf(x, z);
     if (y <= SEA || get(x, y, z) === LEAVES || get(x, y, z) === LOG) continue;
     const list = bad ? MEAN : KIND;
-    return addMob(list[Math.floor(Math.random() * list.length)], x, z);
+    return addMob(type || list[Math.floor(Math.random() * list.length)], x, z);
   }
   return null;
 }
@@ -481,8 +499,16 @@ function updateMob(m, dt) {
   if (d > 48) { m.gone = true; return; }
   let speed = 0, want = m.yaw;
   m.wait -= dt; m.think -= dt; m.scare -= dt;
-  const angry = m.k.bad && me.alive && d < 20;
-  if (angry) {
+  m.mad = Math.max(0, (m.mad || 0) - dt);
+  const angry = me.alive && d < 20 && (m.k.bad || m.mad > 0);
+  if (m.k.big && angry) {
+    want = Math.atan2(dx, dz); speed = d < 1.5 ? 0 : m.k.speed;
+    if (m.type === "warden" && !m.met && d < 17) { m.met = true; toast("A Warden heard you! 😱"); sound("growl"); }
+    if (m.winding) {
+      speed = 0; m.winding += dt;
+      if (m.winding > m.k.wind) { m.winding = 0; m.next = clock + 1.1; m.slam = 0.3; sound("slam"); if (d < m.k.reach + 0.5 && Math.abs(dy) < 3) hurtMe(m.k.hit, m.x, m.z, 11); }
+    } else if (d < m.k.reach && Math.abs(dy) < 3 && (m.next || 0) < clock) m.winding = 0.01;
+  } else if (angry) {
     want = Math.atan2(dx, dz); speed = m.k.speed;
     const sees = () => { const o = [m.x, m.y + 1.5, m.z], t = [dx, dy + 1.2 - 1.5 + 0.2, dz], l = Math.hypot(...t); return !rayBlock(o, t.map((v) => v / l), l); };
     if (m.type === "skeleton") {
@@ -497,7 +523,7 @@ function updateMob(m, dt) {
       if (d < m.w + 0.95 && Math.abs(dy) < 1.7 && (m.next || 0) < clock) { m.next = clock + 1; hurtMe(m.k.hit * toughness(), m.x, m.z); }
     }
     if ((m.leap = (m.leap || 0) - dt) > 0) speed *= 2;
-  } else if (m.scare > 0) { want = Math.atan2(-dx, -dz) + Math.sin(clock * 2 + m.walk) * 0.5; speed = m.k.speed * 2.4; }
+  } else if (m.scare > 0 && !m.k.big) { want = Math.atan2(-dx, -dz) + Math.sin(clock * 2 + m.walk) * 0.5; speed = m.k.speed * 2.4; }
   else { if (m.think <= 0) { m.think = rnd(1.5, 4); m.go = Math.random() < 0.55 ? rnd(0, TAU) : null; } if (m.go !== null) { want = m.go; speed = m.k.speed * (m.k.bad ? 0.5 : 1); } }
   // Animals stay out of the sea.
   if (speed > 0 && !angry) { const ax = Math.floor(m.x + Math.sin(want) * 1.6), az = Math.floor(m.z + Math.cos(want) * 1.6); if (topOf(clamp(ax, 0, N - 1), clamp(az, 0, N - 1)) < SEA && !wet(m)) { m.go = want + Math.PI; want = m.go; m.scare = 0; } }
@@ -522,6 +548,42 @@ function explode(m) {
 function puff(x, y, z, color, n, power) {
   for (let i = 0; i < n && bits.length < 160; i++) bits.push({ x: x + rnd(-0.3, 0.3), y: y + rnd(-0.3, 0.3), z: z + rnd(-0.3, 0.3), vx: rnd(-1, 1) * power, vy: rnd(0, 1.3) * power, vz: rnd(-1, 1) * power, color: shade(color, rnd(0.8, 1.05)), s: rnd(0.06, 0.15), life: rnd(0.35, 0.8) });
 }
+
+// ─── Challenges ─────────────────────────────────────────────
+const GOALS = { golem: "Iron Golems", warden: "Wardens", animal: "Animals", zombie: "Zombies", creeper: "Creepers", skeleton: "Skeletons", spider: "Spiders", dig: "Blocks dug", build: "Blocks placed", snow: "Snow", desert: "Desert", mountain: "Mountain top", night: "Nights" };
+const CHALLENGES = [
+  { id: "giants", icon: "🤖👹", title: "Beat 10 Iron Golems and 10 Wardens", need: { golem: 10, warden: 10 }, prize: 100 },
+  { id: "animals", icon: "🐷", title: "Beat 10 animals", need: { animal: 10 }, prize: 3 },
+  { id: "zombies", icon: "🧟", title: "Beat 10 zombies", need: { zombie: 10 }, prize: 5 },
+  { id: "creepers", icon: "💥", title: "Beat 5 creepers before they go boom", need: { creeper: 5 }, prize: 5 },
+  { id: "bones", icon: "🕷️", title: "Beat 5 skeletons and 5 spiders", need: { skeleton: 5, spider: 5 }, prize: 5 },
+  { id: "digger", icon: "⛏️", title: "Dig 50 blocks", need: { dig: 50 }, prize: 3 },
+  { id: "builder", icon: "🧱", title: "Build with 50 blocks", need: { build: 50 }, prize: 3 },
+  { id: "explorer", icon: "🗺️", title: "Find snow, a desert and a mountain top", need: { snow: 1, desert: 1, mountain: 1 }, prize: 5 },
+  { id: "night", icon: "🌙", title: "Stay alive for a whole night", need: { night: 1 }, prize: 5 },
+];
+const counted = (key) => save.count[key] || 0;
+function count(key) {
+  save.count[key] = counted(key) + 1; saveSoon ||= 1;
+  for (const c of CHALLENGES) {
+    if (!(key in c.need) || save.done.includes(c.id) || Object.entries(c.need).some(([k, n]) => counted(k) < n)) continue;
+    save.done.push(c.id); save.hearts += c.prize; me.hp = Math.min(save.hearts * 2, me.hp + c.prize * 2);
+    best = save.best = Math.max(best, save.hearts);
+    setTimeout(() => { toast(`${c.icon} Challenge done! +${c.prize} hearts!`, 2600); sound("level"); drawHearts(); drawBar(); }, 1000);
+  }
+  drawQuestChip();
+}
+function drawQuestChip() { $("chipQuests").textContent = `🏆 ${save.done.length}/${CHALLENGES.length}`; }
+function showChallenges() {
+  if (state === "play") pause();
+  if (state !== "pause" && state !== "menu") return;
+  const rows = CHALLENGES.map((c) => {
+    const done = save.done.includes(c.id), steps = Object.entries(c.need).map(([k, n]) => `<span>${GOALS[k]}: <b>${done ? n : Math.min(n, counted(k))}/${n}</b></span>`).join("");
+    return `<li class="${done ? "is-done" : ""}"><span class="icon">${done ? "✅" : c.icon}</span><b>${c.title}</b><small>${steps}<span>🎁 +${c.prize} ❤️</span></small></li>`;
+  }).join("");
+  showPanel(`<h2>Challenges 🏆</h2><ul class="quests">${rows}</ul><p>Wardens live across the river!</p>`, [["Back", "btn btn--accent", () => (state === "menu" ? menu() : pausePanel())]]);
+}
+let nightClean = false, lookAround = 0;
 
 // ─── The player ─────────────────────────────────────────────
 const SWORDS = [{ at: 0, name: "Wooden sword", color: mix(BROWN, SUN, 0.35), hit: 5 }, { at: 13, name: "Stone sword", color: STONE, hit: 6.7 }, { at: 17, name: "Iron sword", color: mix(W, SKY, 0.08), hit: 8 }, { at: 25, name: "Diamond sword", color: mix(SKY, LEAF, 0.42), hit: 10 }];
@@ -554,7 +616,7 @@ function hurtMe(amount, fx, fz, push = 6) {
   drawHearts();
 }
 function die() {
-  me.hp = 0; me.alive = false; input.hit = false; state = "dead";
+  me.hp = 0; me.alive = false; input.hit = false; nightClean = false; state = "dead";
   const lost = save.hearts > START_HEARTS;
   if (lost) save.hearts--;
   writeSave(); sound("die"); freeMouse();
@@ -566,7 +628,8 @@ function stealHeart(m) {
   best = save.best = Math.max(best, save.hearts);
   saveSoon ||= 0.5;
   flyHeart(m); sound("heart");
-  if (swordTier() > before) { setTimeout(() => { toast("New: " + SWORDS[swordTier()].name + "! ⚔️"); sound("level"); }, 900); handMesh = null; drawBar(); } else toast("+1 heart!");
+  count(m.type); if (KIND.includes(m.type)) count("animal");
+  if (swordTier() > before) { setTimeout(() => { toast("New: " + SWORDS[swordTier()].name + "! ⚔️"); sound("level"); }, 900); handMesh = null; drawBar(); } else toast(m.k.big ? `+1 heart! ${m.k.name} ${counted(m.type)}${counted(m.type) <= 10 ? "/10" : ""}` : "+1 heart!");
 }
 function mobAimed(o, d, far) {
   let hit = null;
@@ -582,7 +645,9 @@ function mobAimed(o, d, far) {
 function hitMob(m) {
   const s = SWORDS[swordTier()], dx = m.x - me.x, dz = m.z - me.z, l = Math.hypot(dx, dz) || 1;
   m.hp -= s.hit; m.flash = 1; m.scare = 5; m.fuse = 0;
-  m.vx = dx / l * 7; m.vz = dz / l * 7; m.vy = 4.6; m.ground = false;
+  const push = m.k.big ? 1.5 : 7;
+  m.vx = dx / l * push; m.vz = dz / l * push; m.mad = 25;
+  if (!m.k.big) { m.vy = 4.6; m.ground = false; }
   puff(m.x, m.y + m.h * 0.7, m.z, RED, 5, 2.2); sound("hit");
   if (m.hp <= 0) { m.dead = 0.01; stealHeart(m); }
 }
@@ -600,7 +665,7 @@ function useHand(dt) {
     puff(b.x + 0.5, b.y + 0.5, b.z + 0.5, { 1: GRASS, 2: BROWN, 3: STONE, 4: mix(PAPER, SUN, 0.28), 5: BROWN, 6: shade(GRASS, 0.7), 9: W }[type], 12, 2);
     const sea = b.y <= SEA && [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]].some(([x, y, z]) => get(b.x + x, b.y + y, b.z + z) === WATER);
     setBlock(b.x, b.y, b.z, sea ? WATER : AIR);
-    save.inv[BLOCKS[type][4]]++; sound("pop"); dig = null; nextHit = clock + 0.12; drawBar();
+    save.inv[BLOCKS[type][4]]++; count("dig"); sound("pop"); dig = null; nextHit = clock + 0.12; drawBar();
   }
 }
 function place() {
@@ -614,7 +679,7 @@ function place() {
   if (!inside(x, y, z) || y >= H - 1 || solid(x, y, z) || x < 1 || z < 1 || x > N - 2 || z > N - 2) return;
   const touches = (e) => x + 1 > e.x - e.w && x < e.x + e.w && z + 1 > e.z - e.w && z < e.z + e.w && y + 1 > e.y && y < e.y + e.h;
   if (touches(me) || mobs.some(touches)) return;
-  setBlock(x, y, z, type); save.inv[type]--; me.swing = 1; sound("put"); drawBar();
+  setBlock(x, y, z, type); save.inv[type]--; count("build"); me.swing = 1; sound("put"); drawBar();
 }
 
 let hurtFade = 0;
@@ -654,9 +719,20 @@ function step(dt) {
   arrows = arrows.filter((a) => a.life > 0);
   if ((spawnTimer -= dt) <= 0) {
     spawnTimer = 1.6;
-    const alive = mobs.filter((m) => !m.dead), bad = alive.filter((m) => m.k.bad).length, wantBad = nightness() > 0.5 ? 5 + Math.min(5, Math.floor((save.hearts - START_HEARTS) / 8)) : clock > 25 ? 2 : 0;
+    const alive = mobs.filter((m) => !m.dead && !m.k.big), bad = alive.filter((m) => m.k.bad).length, wantBad = nightness() > 0.5 ? 5 + Math.min(5, Math.floor((save.hearts - START_HEARTS) / 8)) : clock > 25 ? 2 : 0;
     if (alive.length - bad < 9) spawnMob(false);
     if (bad < wantBad) spawnMob(true);
+    // Golems walk everywhere. Wardens only live across the river, so the first island is safe.
+    const away = Math.hypot(me.x - N / 2, me.z - N / 2);
+    for (const [type, ok] of [["golem", clock > 15], ["warden", away > 62]]) if (ok && !mobs.some((m) => m.type === type) && (giantAt[type] || 0) < clock) { giantAt[type] = clock + 9; spawnMob(false, false, type); }
+  }
+  if ((lookAround -= dt) <= 0) {
+    lookAround = 0.5;
+    const fx = Math.floor(me.x), fz = Math.floor(me.z), fy = Math.floor(me.y - 0.5), under = get(fx, fy, fz), abroad = Math.hypot(me.x - N / 2, me.z - N / 2) > 60;
+    if (me.ground && under === SNOW && !counted("snow")) count("snow");
+    if (me.ground && under === SAND && abroad && fy > SEA + 1 && !counted("desert")) count("desert");
+    if (me.ground && fy >= 25 && under !== LEAVES && !save.edits[at(fx, fy, fz)] && !counted("mountain")) count("mountain");
+    if (nightness() > 0.95) nightClean ||= save.clock % (DAY + NIGHT) < DAY + 3; else if (nightness() < 0.5 && nightClean) { nightClean = false; if (save.clock % (DAY + NIGHT) < DAY - 10 || save.clock % (DAY + NIGHT) > DAY + 40) count("night"); }
   }
   if (saveSoon > 0 && (saveSoon -= dt) <= 0) writeSave();
 }
@@ -688,7 +764,8 @@ function drawMob(m) {
   for (const [p, s, color, k, py] of m.k.parts) {
     if (!k) { cube(mul(base, move(...p)), s, color); continue; }
     if (m.type === "spider") { cube(chain(base, move(p[0] * 0.35, py, p[2] * 0.6), rotY(swing * k * 2 - p[2] * Math.sign(p[0]) * 1.1), rotZ(-Math.sign(p[0]) * 0.42), move(p[0] * 0.75, 0, 0)), s, color); continue; }
-    const a = k === 2 ? -1.45 + Math.sin(clock * 2 + p[0]) * 0.06 : swing * k;
+    const lift = m.winding ? Math.min(1, m.winding / m.k.wind * 1.3) : 0;
+    const a = Math.abs(k) === 3 ? swing * k * 0.3 - lift * 2.6 : k === 2 ? -1.45 + Math.sin(clock * 2 + p[0]) * 0.06 : swing * k;
     cube(chain(base, move(p[0], py, p[2]), rotX(a), move(0, p[1] - py, 0)), s, color);
   }
 }
@@ -747,6 +824,13 @@ function render(dt) {
     gl.uniform1f(thing.u.uPlain, 0);
   }
   for (const m of mobs) drawMob(m);
+  // Life bars over the giants
+  gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0); gl.uniform1f(thing.u.uPlain, 1);
+  for (const m of mobs) if (m.k.big && !m.dead) {
+    const full = m.hp / m.k.hp, c = chain(move(m.x, m.y + m.h + 0.55, m.z), rotY(me.yaw + Math.PI));
+    cube(c, [1.5, 0.2, 0.04], INK); cube(mul(c, move(-0.7 * (1 - full), 0, 0.03)), [1.4 * full, 0.12, 0.04], RED);
+  }
+  gl.uniform1f(thing.u.uPlain, 0);
   gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0);
   for (const r of arrows) cube(chain(move(r.x, r.y, r.z), rotY(Math.atan2(r.vx, r.vz)), rotX(-Math.atan2(r.vy, Math.hypot(r.vx, r.vz)))), [0.05, 0.05, 0.7], BROWN);
   for (const b of bits) cube(move(b.x, b.y, b.z), [b.s, b.s, b.s], b.color);
@@ -818,7 +902,7 @@ function drawBar() {
 }
 function pick(i) { slot = (i + SLOTS.length) % SLOTS.length; drawBar(); }
 let toastTimer = 0;
-function toast(text) { const t = $("toast"); t.textContent = text; t.classList.add("is-on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("is-on"), 1300); }
+function toast(text, ms = 1300) { const t = $("toast"); t.textContent = text; t.classList.add("is-on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("is-on"), ms); }
 function flyHeart(m) {
   const [x, y] = toScreen(m.x, m.y + m.h, m.z), el = document.createElement("div"), box = $("hearts").getBoundingClientRect(), st = $("stage").getBoundingClientRect();
   el.className = "fly"; el.style.backgroundImage = HEART_ART[2]; $("hud").append(el);
@@ -837,7 +921,7 @@ function sound(kind) {
     const hiss = (len, freq, vol) => { const b = audio.createBuffer(1, audio.sampleRate * len, audio.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length); const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); s.buffer = b; f.type = "lowpass"; f.frequency.value = freq; g.gain.value = vol; s.connect(f).connect(g).connect(audio.destination); s.start(); };
     ({ hit: () => { hiss(0.08, 1800, 0.3); tone(220, 90, 0.1, "square", 0.07); }, ouch: () => tone(320, 110, 0.2, "sawtooth", 0.1), heart: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.16, "triangle", 0.16, i * 0.07)),
       level: () => [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, f * 1.01, 0.25, "square", 0.05, i * 0.09)), dig: () => hiss(0.06, 700, 0.3), pop: () => tone(300, 700, 0.08, "sine", 0.18), put: () => hiss(0.07, 450, 0.5),
-      bow: () => tone(700, 250, 0.1, "triangle", 0.09), hiss: () => hiss(1.4, 6000, 0.12), boom: () => { hiss(0.7, 500, 0.9); tone(120, 35, 0.5, "sine", 0.4); }, die: () => tone(400, 60, 0.8, "sawtooth", 0.12) })[kind]();
+      bow: () => tone(700, 250, 0.1, "triangle", 0.09), hiss: () => hiss(1.4, 6000, 0.12), slam: () => { hiss(0.3, 400, 0.8); tone(90, 40, 0.3, "sine", 0.35); }, growl: () => { tone(70, 45, 1, "sawtooth", 0.12); tone(55, 40, 0.3, "sine", 0.4); tone(55, 40, 0.3, "sine", 0.4, 0.5); }, boom: () => { hiss(0.7, 500, 0.9); tone(120, 35, 0.5, "sine", 0.4); }, die: () => tone(400, 60, 0.8, "sawtooth", 0.12) })[kind]();
   } catch (e) { /* the game works without sound */ }
 }
 
@@ -852,18 +936,21 @@ const startOver = ["Start over", "btn btn--ghost", (b) => { if (!sure) { sure = 
 function menu() {
   state = "menu"; sure = false; $("hud").hidden = true;
   const old = save.kills > 0 || gifted() || Object.keys(save.edits).length > 0;
-  showPanel(`<h2>Life Steal ❤️</h2><p class="mobs">🐔🐷🐮🐑🧟💀🕷️💥</p><p>Beat <b>any mob</b> and you get <b>1 more heart</b>!</p>${old ? `<p>You have <b>${allHearts()} hearts</b>.</p>` : "<p>Watch out at night. Creepers go boom!</p>"}`, [["Play", "btn btn--accent", play], ...(old ? [startOver] : [])]);
+  showPanel(`<h2>Life Steal ❤️</h2><p class="mobs">🐔🐷🐮🐑🧟💀🕷️💥🤖👹</p><p>Beat <b>any mob</b> and you get <b>1 more heart</b>!</p>${old ? `<p>You have <b>${allHearts()} hearts</b>.</p>` : "<p>Watch out at night. Creepers go boom!</p>"}`, [["Play", "btn btn--accent", play], questButton, ...(old ? [startOver] : [])]);
 }
 function play() {
   if (!me.alive) respawn();
   state = "play"; $("panel").hidden = true; $("hud").hidden = false; useTouch(); $("cross").hidden = false;
   try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) { /* no sound */ }
-  drawHearts(); drawBar(); lockMouse();
+  drawHearts(); drawBar(); drawQuestChip(); lockMouse();
 }
 function pause() {
   if (state !== "play") return;
-  state = "pause"; sure = false; input.keys.clear(); input.hit = false; input.jump = false; input.sx = input.sz = 0; writeSave(); freeMouse();
-  showPanel(`<h2>Paused</h2><p>You have <b>${allHearts()} hearts</b> and beat <b>${save.kills}</b> mob${save.kills === 1 ? "" : "s"}.</p>`, [["Keep playing", "btn btn--accent", play], startOver]);
+  state = "pause"; sure = false; input.keys.clear(); input.hit = false; input.jump = false; input.sx = input.sz = 0; writeSave(); freeMouse(); pausePanel();
+}
+const questButton = ["Challenges 🏆", "btn btn--primary", showChallenges];
+function pausePanel() {
+  showPanel(`<h2>Paused</h2><p>You have <b>${allHearts()} hearts</b> and beat <b>${save.kills}</b> mob${save.kills === 1 ? "" : "s"}.</p>`, [["Keep playing", "btn btn--accent", play], questButton, startOver]);
 }
 function useTouch() { $("touch").hidden = !touchMode; $("hud").classList.toggle("is-touch", touchMode); (touchMode ? $("hud") : $("bottom")).prepend($("hearts")); }
 function lockMouse() { if (touchMode || !canvas.requestPointerLock) return; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag to look instead */ } }
@@ -872,6 +959,7 @@ function freeMouse() { if (document.pointerLockElement) document.exitPointerLock
 // ─── Keyboard, mouse and touch ──────────────────────────────
 const look = (dx, dy, k) => { me.yaw -= dx * k; me.pitch = clamp(me.pitch - dy * k, -1.5, 1.5); };
 addEventListener("keydown", (e) => {
+  if (e.code === "KeyC" && state === "play" && !e.metaKey && !e.ctrlKey) { showChallenges(); return; }
   if (state !== "play" || e.metaKey || e.ctrlKey) return;
   if (/^(Space|Arrow|Key[WASD]|Digit|Shift)/.test(e.code)) e.preventDefault();
   if (/^Digit[1-6]$/.test(e.code)) pick(+e.code[5] - 1);
@@ -900,6 +988,7 @@ canvas.addEventListener("pointermove", (e) => { if (drag && e.pointerId === drag
 for (const n of ["pointerup", "pointercancel"]) canvas.addEventListener(n, (e) => { if (drag && e.pointerId === drag.id) drag = null; });
 canvas.addEventListener("wheel", (e) => { if (state === "play") { e.preventDefault(); pick(slot + Math.sign(e.deltaY)); } }, { passive: false });
 $("pauseBtn").addEventListener("click", pause);
+$("chipQuests").addEventListener("click", showChallenges);
 // SHA-256 in plain JavaScript, so it works in every browser
 function fingerprint(text) {
   const primes = []; for (let n = 2; primes.length < 64; n++) if (primes.every((q) => n % q)) primes.push(n);
@@ -962,7 +1051,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__life = { me, input, step, addMob, play, pause, get save() { return save; }, get state() { return state; }, get mobs() { return mobs; }, set mobs(v) { mobs = v; }, get, topOf, solid, N, chunks, setBlock, place, pick, kinds: MOBS, hurtMe, get aim() { return aim; }, hitMob };
+window.__life = { me, input, step, addMob, play, pause, get save() { return save; }, get state() { return state; }, get mobs() { return mobs; }, set mobs(v) { mobs = v; }, get, topOf, solid, N, chunks, setBlock, place, pick, kinds: MOBS, hurtMe, count, showChallenges, challenges: CHALLENGES, spawnMob, get aim() { return aim; }, hitMob };
 })();
 </script>
 
