@@ -47,6 +47,9 @@
   .hearts.is-many i { width: 17px; height: 15px; margin: 0 .5px 1px; }
   .hearts.is-many { width: 370px; max-width: 86vw; }
   .hearts b { background: var(--surface); border: 2px solid var(--ink); border-radius: var(--r-pill); padding: 1px 10px; margin-left: 4px; font-size: var(--t-md); }
+  .hearts b { overflow-wrap: anywhere; max-width: calc(100% - 30px); border-radius: var(--r-md); }
+  .hearts.is-many:has(b) { flex-wrap: nowrap; width: 560px; }
+  .panel p { overflow-wrap: anywhere; }
   .hearts.is-low i { animation: shake .25s linear infinite; }
   .hearts.is-low i:nth-child(2n) { animation-delay: -.12s; }
   @keyframes shake { 50% { transform: translateY(-3px); } }
@@ -96,7 +99,8 @@
   .keys[hidden] { display: none; }
   /* On phones the hearts sit at the top, away from the thumbs. */
   .is-touch .hearts { position: absolute; left: 10px; top: 86px; width: 250px; flex-wrap: wrap; }
-  .is-touch .hearts.is-many { width: 270px; }
+  .is-touch .hearts.is-many { width: 270px; max-width: calc(100% - 20px); }
+  .is-touch .toast { top: 36%; }
   .is-touch .bottom { left: 0; right: 0; transform: none; align-items: center; }
 
   @media (max-width: 720px) {
@@ -223,10 +227,15 @@ function buildWorld() {
 
 // ─── Saved progress (stays on this computer) ────────────────
 const SAVE_KEY = "life-steal-v1", START_HEARTS = 10;
-const fresh = () => ({ hearts: START_HEARTS, kills: 0, inv: { [DIRT]: 10, [ROCK]: 0, [SAND]: 0, [LOG]: 0, [LEAVES]: 0 }, edits: {}, clock: 0 });
+const GIFT = "10000000000000000000000000000000000000000"; // only for Jiduo: opened with his secret link
+const GIFT_LOCK = "48f2fc75969031d1f51338d0c7493037839f07108a0d55361ce3aeed2c1f9dc8"; // fingerprint of the secret code, not the code itself
+const fresh = () => ({ hearts: START_HEARTS, bonus: "0", kills: 0, inv: { [DIRT]: 10, [ROCK]: 0, [SAND]: 0, [LOG]: 0, [LEAVES]: 0 }, edits: {}, clock: 0 });
 let save = fresh();
 try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.hearts >= 1) save = { ...fresh(), ...s, inv: { ...fresh().inv, ...s.inv } }; } catch (e) { /* start fresh */ }
 let saveSoon = 0;
+// Gift hearts are kept apart, as a whole number of any length, so each mob still counts.
+const gifted = () => save.bonus !== "0";
+const allHearts = () => (BigInt(save.bonus) + BigInt(save.hearts)).toString();
 function writeSave() { saveSoon = 0; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* storage is full or off */ } }
 function loadWorld() { buildWorld(); for (const [i, b] of Object.entries(save.edits)) if (+i < world.length) world[+i] = b; }
 
@@ -512,6 +521,7 @@ function hurtMe(amount, fx, fz, push = 6) {
   me.hp -= Math.max(1, Math.round(amount)); me.safe = 0.55; quiet = 5; shake = Math.max(shake, 0.25); hurtFade = 0.45;
   if (fx !== undefined) { const dx = me.x - fx, dz = me.z - fz, l = Math.hypot(dx, dz) || 1; me.vx += dx / l * push; me.vz += dz / l * push; me.vy = Math.max(me.vy, 4.5); me.ground = false; }
   sound("ouch");
+  if (gifted()) me.hp = Math.max(1, me.hp);
   if (me.hp <= 0) die();
   drawHearts();
 }
@@ -742,11 +752,11 @@ const HEART_ART = [0, 0.55, 1].map(paintHeart);
 let shownHearts = 0;
 function drawHearts() {
   const box = $("hearts"), n = save.hearts, hp = Math.max(0, me.hp), old = shownHearts;
-  box.className = "hearts" + (n > 30 ? " is-many" : "") + (hp <= 6 && me.alive ? " is-low" : "");
+  box.className = "hearts" + (n > 30 || gifted() ? " is-many" : "") + (hp <= 6 && me.alive && !gifted() ? " is-low" : "");
   const art = (i) => HEART_ART[hp >= i * 2 + 2 ? 2 : hp > i * 2 ? 1 : 0];
-  box.innerHTML = n > 80 ? `<i style='background-image:${HEART_ART[2]}'></i><b>${Math.ceil(hp / 2)} / ${n}</b>` : Array.from({ length: n }, (_, i) => `<i${old && i >= old ? ' class="is-new"' : ""} style='background-image:${art(i)}'></i>`).join("");
+  box.innerHTML = gifted() ? `<i style='background-image:${HEART_ART[2]}'></i><b>${BigInt(allHearts()) - BigInt(n - Math.ceil(hp / 2))}</b>` : n > 80 ? `<i style='background-image:${HEART_ART[2]}'></i><b>${Math.ceil(hp / 2)} / ${n}</b>` : Array.from({ length: n }, (_, i) => `<i${old && i >= old ? ' class="is-new"' : ""} style='background-image:${art(i)}'></i>`).join("");
   shownHearts = n;
-  $("chipKills").textContent = `💀 ${save.kills} mob${save.kills === 1 ? "" : "s"} · ❤️ ${n}`;
+  $("chipKills").textContent = `💀 ${save.kills} mob${save.kills === 1 ? "" : "s"}${gifted() ? "" : " · ❤️ " + n}`;
 }
 function slotPicture(i) {
   const c = document.createElement("canvas"); c.width = c.height = 16; const g = c.getContext("2d");
@@ -802,8 +812,8 @@ function showPanel(html, buttons) {
 const startOver = ["Start over", "btn btn--ghost", (b) => { if (!sure) { sure = true; b.textContent = "Really? Tap again"; return; } save = fresh(); best = START_HEARTS; shownHearts = 0; slot = 0; writeSave(); loadWorld(); chunks.forEach((c) => { c.dirty = true; }); respawn(); play(); }];
 function menu() {
   state = "menu"; sure = false; $("hud").hidden = true;
-  const old = save.kills > 0 || Object.keys(save.edits).length > 0;
-  showPanel(`<h2>Life Steal ❤️</h2><p class="mobs">🐔🐷🐮🐑🧟💀🕷️💥</p><p>Beat <b>any mob</b> and you get <b>1 more heart</b>!</p>${old ? `<p>You have <b>${save.hearts} hearts</b>.</p>` : "<p>Watch out at night. Creepers go boom!</p>"}`, [["Play", "btn btn--accent", play], ...(old ? [startOver] : [])]);
+  const old = save.kills > 0 || gifted() || Object.keys(save.edits).length > 0;
+  showPanel(`<h2>Life Steal ❤️</h2><p class="mobs">🐔🐷🐮🐑🧟💀🕷️💥</p><p>Beat <b>any mob</b> and you get <b>1 more heart</b>!</p>${old ? `<p>You have <b>${allHearts()} hearts</b>.</p>` : "<p>Watch out at night. Creepers go boom!</p>"}`, [["Play", "btn btn--accent", play], ...(old ? [startOver] : [])]);
 }
 function play() {
   if (!me.alive) respawn();
@@ -814,7 +824,7 @@ function play() {
 function pause() {
   if (state !== "play") return;
   state = "pause"; sure = false; input.keys.clear(); input.hit = false; input.jump = false; input.sx = input.sz = 0; writeSave(); freeMouse();
-  showPanel(`<h2>Paused</h2><p>You have <b>${save.hearts} hearts</b> and beat <b>${save.kills}</b> mob${save.kills === 1 ? "" : "s"}.</p>`, [["Keep playing", "btn btn--accent", play], startOver]);
+  showPanel(`<h2>Paused</h2><p>You have <b>${allHearts()} hearts</b> and beat <b>${save.kills}</b> mob${save.kills === 1 ? "" : "s"}.</p>`, [["Keep playing", "btn btn--accent", play], startOver]);
 }
 function useTouch() { $("touch").hidden = !touchMode; $("hud").classList.toggle("is-touch", touchMode); (touchMode ? $("hud") : $("bottom")).prepend($("hearts")); }
 function lockMouse() { if (touchMode || !canvas.requestPointerLock) return; try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag to look instead */ } }
@@ -835,7 +845,7 @@ addEventListener("keyup", (e) => { input.keys.delete(e.code); if (e.code === "Ke
 addEventListener("blur", pause);
 document.addEventListener("visibilitychange", () => { if (document.hidden) { pause(); writeSave(); } });
 addEventListener("pagehide", writeSave);
-document.addEventListener("pointerlockchange", () => { const now = document.pointerLockElement === canvas; if (locked && !now) pause(); locked = now; });
+document.addEventListener("pointerlockchange", () => { const now = document.pointerLockElement === canvas; if (locked && !now) pause(); locked = now; if (now && state !== "play") freeMouse(); });
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 let drag = null;
 canvas.addEventListener("pointerdown", (e) => {
@@ -851,6 +861,36 @@ canvas.addEventListener("pointermove", (e) => { if (drag && e.pointerId === drag
 for (const n of ["pointerup", "pointercancel"]) canvas.addEventListener(n, (e) => { if (drag && e.pointerId === drag.id) drag = null; });
 canvas.addEventListener("wheel", (e) => { if (state === "play") { e.preventDefault(); pick(slot + Math.sign(e.deltaY)); } }, { passive: false });
 $("pauseBtn").addEventListener("click", pause);
+// SHA-256 in plain JavaScript, so it works in every browser
+function fingerprint(text) {
+  const primes = []; for (let n = 2; primes.length < 64; n++) if (primes.every((q) => n % q)) primes.push(n);
+  const frac = (v) => Math.floor((v - Math.floor(v)) * 4294967296) | 0, K = primes.map((q) => frac(Math.cbrt(q))), h = primes.slice(0, 8).map((q) => frac(Math.sqrt(q)));
+  const bytes = [...new TextEncoder().encode(text)], bits = bytes.length * 8, rot = (v, n) => v >>> n | v << 32 - n;
+  bytes.push(128); while (bytes.length % 64 !== 56) bytes.push(0);
+  for (let i = 7; i >= 0; i--) bytes.push(Math.floor(bits / 256 ** i) & 255);
+  for (let o = 0; o < bytes.length; o += 64) {
+    const w = []; let [a, b, c, d, e, f, g, k] = h;
+    for (let i = 0; i < 64; i++) {
+      w[i] = i < 16 ? bytes[o + i * 4] << 24 | bytes[o + i * 4 + 1] << 16 | bytes[o + i * 4 + 2] << 8 | bytes[o + i * 4 + 3]
+        : (rot(w[i - 2], 17) ^ rot(w[i - 2], 19) ^ w[i - 2] >>> 10) + w[i - 7] + (rot(w[i - 15], 7) ^ rot(w[i - 15], 18) ^ w[i - 15] >>> 3) + w[i - 16] | 0;
+      const t = k + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + (e & f ^ ~e & g) + K[i] + w[i] | 0, u = (rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + (a & b ^ a & c ^ b & c) | 0;
+      [a, b, c, d, e, f, g, k] = [t + u | 0, a, b, c, d + t | 0, e, f, g];
+    }
+    [a, b, c, d, e, f, g, k].forEach((v, i) => { h[i] = h[i] + v | 0; });
+  }
+  return h.map((v) => (v >>> 0).toString(16).padStart(8, "0")).join("");
+}
+function openGift() {
+  const code = new URLSearchParams(location.hash.slice(1)).get("gift");
+  if (!code) return;
+  history.replaceState(null, "", location.pathname); // keep the code out of the address bar
+  if (gifted() || fingerprint(code) !== GIFT_LOCK) return;
+  save.bonus = (BigInt(GIFT) - BigInt(save.hearts)).toString(); // together exactly the gift, and nothing else
+  if (me.alive) me.hp = save.hearts * 2;
+  writeSave(); drawHearts();
+  if (state === "menu") menu(); else if (state === "play") toast("Wow! So many hearts!");
+}
+addEventListener("hashchange", openGift);
 const hold = (id, on, off) => { const el = $(id); el.addEventListener("pointerdown", (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); on(); }); for (const n of ["pointerup", "pointercancel"]) el.addEventListener(n, () => off && off()); el.addEventListener("contextmenu", (e) => e.preventDefault()); };
 hold("btnHit", () => { input.hit = true; }, () => { input.hit = false; });
 hold("btnJump", () => { input.jump = true; }, () => { input.jump = false; });
@@ -866,7 +906,7 @@ if (!gl) { showPanel("<h2>Oh no!</h2><p>This game can't draw its world in this b
 initGL(); loadWorld();
 for (let z = 0; z < N; z += CH) for (let x = 0; x < N; x += CH) chunks.push({ x, z, dirty: true });
 if (coarse) $("keys").hidden = true;
-respawn(); menu();
+respawn(); menu(); openGift();
 let last = performance.now(), lastTime = "";
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
