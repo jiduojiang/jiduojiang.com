@@ -23,6 +23,7 @@
     border: var(--stroke); border-radius: var(--r-xl); overflow: hidden; background: var(--c3);
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; isolation: isolate;
   }
+  #homeArrow { display: inline-block; }
   #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 
@@ -139,7 +140,7 @@
         <div class="under" id="under"></div>
         <div class="hurt" id="hurt"></div>
         <div class="cross" id="cross"></div>
-        <div class="chips"><span class="chip" id="chipKills"></span><span class="chip" id="chipSword"></span><span class="chip" id="chipTime"></span></div>
+        <div class="chips"><span class="chip" id="chipKills"></span><span class="chip" id="chipSword"></span><span class="chip" id="chipTime"></span><span class="chip" id="chipHome" hidden>🏠 <b id="homeArrow">⬆</b> <span id="homeFar"></span></span></div>
         <button class="pause-btn" id="pauseBtn" type="button" aria-label="Pause">⏸️</button>
         <div class="toast" id="toast"></div>
         <div class="touch" id="touch" hidden>
@@ -188,10 +189,11 @@ const [RED, SUN, SKY, LEAF, GRAPE, PINK] = [1, 2, 3, 4, 5, 6].map((i) => token("
 const BROWN = mix(mix(RED, SUN, 0.45), INK, 0.6), GRASS = mix(shade(LEAF, 0.82), SUN, 0.12), STONE = mix(SOFT, W, 0.35);
 
 // ─── World ──────────────────────────────────────────────────
-const N = 96, H = 40, SEA = 12, CH = 16;
-const AIR = 0, GRASS_B = 1, DIRT = 2, ROCK = 3, SAND = 4, LOG = 5, LEAVES = 6, WATER = 7, BED = 8;
+const N = 256, H = 40, SEA = 12, CH = 16;
+const OLD = 96, OFF = (N - OLD) / 2; // the first island (96 wide) sits in the middle, just as it was
+const AIR = 0, GRASS_B = 1, DIRT = 2, ROCK = 3, SAND = 4, LOG = 5, LEAVES = 6, WATER = 7, BED = 8, SNOW = 9;
 // [top tile, side tile, bottom tile, seconds to dig, what you get]
-const BLOCKS = { 1: [0, 1, 2, 0.45, DIRT], 2: [2, 2, 2, 0.4, DIRT], 3: [3, 3, 3, 0.9, ROCK], 4: [4, 4, 4, 0.4, SAND], 5: [6, 5, 6, 0.8, LOG], 6: [7, 7, 7, 0.2, LEAVES], 8: [9, 9, 9, Infinity, 0] };
+const BLOCKS = { 1: [0, 1, 2, 0.45, DIRT], 2: [2, 2, 2, 0.4, DIRT], 3: [3, 3, 3, 0.9, ROCK], 4: [4, 4, 4, 0.4, SAND], 5: [6, 5, 6, 0.8, LOG], 6: [7, 7, 7, 0.2, LEAVES], 8: [9, 9, 9, Infinity, 0], 9: [10, 11, 2, 0.45, DIRT] };
 const world = new Uint8Array(N * N * H);
 const at = (x, y, z) => x + z * N + y * N * N;
 const inside = (x, y, z) => x >= 0 && z >= 0 && x < N && z < N && y >= 0 && y < H;
@@ -203,21 +205,35 @@ function buildWorld() {
   world.fill(0);
   const ground = [];
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
-    const d = Math.hypot(x - N / 2, z - N / 2) / (N / 2) + (noise(x / 9, z / 9, 4) - 0.5) * 0.18;
-    const hill = Math.pow(noise(x / 22, z / 22, 2), 2), land = 13.4 + noise(x / 20, z / 20, 1) * 3 + hill * 13 * smooth(0.2, 0.5, d);
-    const h = Math.floor(lerp(5, land, 1 - smooth(0.66, 0.97, d)));
+    // The first island, measured from its own corner
+    const ox = x - OFF, oz = z - OFF, d = Math.hypot(ox - OLD / 2, oz - OLD / 2) / (OLD / 2) + (noise(ox / 9, oz / 9, 4) - 0.5) * 0.18;
+    const wavy = 13.4 + noise(ox / 20, oz / 20, 1) * 3, hill = Math.pow(noise(ox / 22, oz / 22, 2), 2) * 13;
+    let h = lerp(5, wavy + hill * smooth(0.2, 0.5, d), 1 - smooth(0.66, 0.97, d)), snowy = false, desert = false;
+    if (d > 1) {
+      // The big lands around it: hills, mountains, lakes, snow and desert
+      const far = Math.hypot(x - N / 2, z - N / 2) / (N / 2) + (noise(ox / 13, oz / 13, 5) - 0.5) * 0.12, warm = noise(ox / 48, oz / 48, 15);
+      desert = warm > 0.6; snowy = warm < 0.38;
+      const rise = smooth(1.08, 1.5, d) * (1 - smooth(0.62, 0.9, far)); // flat beaches, high middle
+      const land = 13.5 + (wavy - 13.4 + hill * (desert ? 0.4 : 0.9) + Math.pow(noise(ox / 40, oz / 40, 12), 3) * (desert ? 6 : 20)) * rise - smooth(0.3, 0.14, noise(ox / 26, oz / 26, 14)) * 7;
+      h = lerp(h, lerp(5, Math.min(31, land), 1 - smooth(0.8, 0.97, far)), smooth(1, 1.14, d));
+    }
+    // Four land bridges over the river
+    if (d > 0.6 && d < 1.3 && (Math.abs(ox - OLD / 2) < 3 || Math.abs(oz - OLD / 2) < 3)) h = Math.max(h, SEA + 1);
+    h = Math.floor(h);
+    const cap = h <= SEA || desert ? SAND : d > 1 ? (snowy || h > 25 ? SNOW : GRASS_B) : h > 21 ? ROCK : GRASS_B;
     ground.push(h);
-    for (let y = 0; y <= h; y++) world[at(x, y, z)] = y === 0 ? BED : y < h - 3 ? ROCK : h <= SEA ? SAND : h > 21 ? ROCK : y === h ? GRASS_B : DIRT;
+    for (let y = 0; y <= h; y++) world[at(x, y, z)] = y === 0 ? BED : y < h - 3 ? ROCK : cap === SAND || cap === ROCK ? cap : y === h ? cap : DIRT;
     for (let y = h + 1; y <= SEA; y++) world[at(x, y, z)] = WATER;
   }
-  for (let gz = 1; gz < N / 7 - 1; gz++) for (let gx = 1; gx < N / 7 - 1; gx++) {
-    const x = Math.floor(gx * 7 + hash(gx, gz, 7) * 5), z = Math.floor(gz * 7 + hash(gx, gz, 8) * 5), h = ground[x + z * N];
-    if (hash(gx, gz, 9) > 0.55 || world[at(x, h, z)] !== GRASS_B || Math.hypot(x - N / 2, z - N / 2) < 6) continue;
+  const g0 = Math.ceil((4 - OFF) / 7), g1 = Math.floor((N - OFF - 10) / 7);
+  for (let gz = g0; gz <= g1; gz++) for (let gx = g0; gx <= g1; gx++) {
+    const x = OFF + Math.floor(gx * 7 + hash(gx, gz, 7) * 5), z = OFF + Math.floor(gz * 7 + hash(gx, gz, 8) * 5), h = ground[x + z * N];
+    if (hash(gx, gz, 9) > 0.55 || (world[at(x, h, z)] !== GRASS_B && world[at(x, h, z)] !== SNOW) || Math.hypot(x - N / 2, z - N / 2) < 6) continue;
     const tall = 4 + Math.floor(hash(gx, gz, 10) * 2);
     for (let y = tall - 2; y <= tall + 1; y++) {
       const r = y < tall ? 2 : 1;
       for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
-        if (Math.abs(dx) === r && Math.abs(dz) === r && (y > tall || hash(x + dx, z + dz, y) > 0.5)) continue;
+        if (Math.abs(dx) === r && Math.abs(dz) === r && (y > tall || hash(x - OFF + dx, z - OFF + dz, y) > 0.5)) continue;
         if (get(x + dx, h + y, z + dz) === AIR) world[at(x + dx, h + y, z + dz)] = LEAVES;
       }
     }
@@ -229,9 +245,17 @@ function buildWorld() {
 const SAVE_KEY = "life-steal-v1", START_HEARTS = 10;
 const GIFT = "10000000000000000000000000000000000000000"; // only for Jiduo: opened with his secret link
 const GIFT_LOCK = "48f2fc75969031d1f51338d0c7493037839f07108a0d55361ce3aeed2c1f9dc8"; // fingerprint of the secret code, not the code itself
-const fresh = () => ({ hearts: START_HEARTS, bonus: "0", kills: 0, inv: { [DIRT]: 10, [ROCK]: 0, [SAND]: 0, [LOG]: 0, [LEAVES]: 0 }, edits: {}, clock: 0 });
+const fresh = () => ({ hearts: START_HEARTS, bonus: "0", kills: 0, inv: { [DIRT]: 10, [ROCK]: 0, [SAND]: 0, [LOG]: 0, [LEAVES]: 0 }, edits: {}, size: N, clock: 0 });
 let save = fresh();
-try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.hearts >= 1) save = { ...fresh(), ...s, inv: { ...fresh().inv, ...s.inv } }; } catch (e) { /* start fresh */ }
+try {
+  const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+  if (s && s.hearts >= 1) save = { ...fresh(), ...s, inv: { ...fresh().inv, ...s.inv } };
+  if (s && !s.size) {
+    // Saved in the small world: move everything along with the first island.
+    save.size = N; save.edits = {};
+    for (const [i, b] of Object.entries(s.edits || {})) save.edits[at(i % OLD + OFF, Math.floor(i / (OLD * OLD)), Math.floor(i / OLD) % OLD + OFF)] = b;
+  }
+} catch (e) { /* start fresh */ }
 let saveSoon = 0;
 // Gift hearts are kept apart, as a whole number of any length, so each mob still counts.
 const gifted = () => save.bonus !== "0";
@@ -256,7 +280,8 @@ function program(vs, fs, attrs) {
   return { p, u };
 }
 let land, thing, atlas, cubeBuf, quadIndex, seaBuf;
-const chunks = [];
+const chunks = [], SEE = 84;
+let nearby = [];
 function initGL() {
   land = program(`attribute vec3 aPos; attribute vec2 aUv; attribute float aLight; uniform mat4 uVP; uniform vec3 uMove; varying vec2 vUv; varying float vL; varying float vD;
     void main() { gl_Position = uVP * vec4(aPos + uMove, 1.); vUv = aUv; vL = aLight; vD = gl_Position.w; }`,
@@ -312,6 +337,8 @@ function paintAtlas() {
   tile(7, (x, y, r) => shade(GRASS, r > 0.8 ? 0.42 : 0.6 + r * 0.26));
   tile(8, (x, y, r) => mix(shade(SKY, 0.8), GRAPE, 0.12 + r * 0.05));
   tile(9, (x, y, r) => shade(INK, 0.7 + r * 1.6));
+  tile(10, (x, y, r) => mix(W, SKY, r * 0.12));
+  tile(11, (x, y, r) => y < 4 + hash(x, 5) * 3 ? mix(W, SKY, r * 0.14) : dirt(x, y, r));
   for (let i = 0; i < 5; i++) tile(16 + i, (x, y) => { const d = Math.hypot(x - 7.5, y - 7.5), a = Math.atan2(y - 7.5, x - 7.5); return d < 2.5 + i * 1.8 && Math.abs(Math.sin(a * 2.5 + Math.sin(d * 1.1) * 0.7)) < 0.2 + 0.7 / (d + 1) ? INK : null; });
   return c;
 }
@@ -323,7 +350,7 @@ const FACES = [
   { n: [0, 0, 1], c: [[0, 1, 1], [0, 0, 1], [1, 0, 1], [1, 1, 1]], l: 0.7 }, { n: [0, 0, -1], c: [[1, 1, 0], [1, 0, 0], [0, 0, 0], [0, 1, 0]], l: 0.7 },
 ];
 const UV = [[0, 0], [0, 1], [1, 1], [1, 0]];
-const tileUv = (t, i) => [(t % 8 + 0.01 + UV[i][0] * 0.98) / 8, (Math.floor(t / 8) + 0.01 + UV[i][1] * 0.98) / 8];
+const tileUv = (t, i) => [(t % 8 + 0.05 + UV[i][0] * 0.9) / 8, (Math.floor(t / 8) + 0.05 + UV[i][1] * 0.9) / 8];
 function meshChunk(ch) {
   const solidV = [], waterV = [], roof = new Map();
   const roofAt = (x, z) => { const k = x * 1000 + z; let v = roof.get(k); if (v === undefined) roof.set(k, v = x < 0 || z < 0 || x >= N || z >= N ? 0 : topOf(x, z)); return v; };
@@ -354,11 +381,11 @@ function meshChunk(ch) {
     ch[key].quads = v.length / 24;
     gl.bindBuffer(gl.ARRAY_BUFFER, ch[key].buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
   }
-  ch.dirty = false;
+  ch.dirty = ch.now = false;
 }
 function setBlock(x, y, z, b) {
   world[at(x, y, z)] = b; save.edits[at(x, y, z)] = b; saveSoon ||= 2;
-  for (const ch of chunks) if (x >= ch.x - 1 && x <= ch.x + CH && z >= ch.z - 1 && z <= ch.z + CH) ch.dirty = true;
+  for (const ch of chunks) if (x >= ch.x - 1 && x <= ch.x + CH && z >= ch.z - 1 && z <= ch.z + CH) { ch.dirty = true; ch.now = !!ch.solid; }
 }
 
 // ─── Moving through the world ───────────────────────────────
@@ -389,8 +416,9 @@ function moveBody(e, dt) {
     } else if (Math.abs(e.vy * d) > 0.0001) e.ground = false;
   }
   if (e.bumped && e.ground && !blocked(e.x + Math.sign(e.vx) * 0.3, e.y + 1.05, e.z + Math.sign(e.vz) * 0.3, e.w, e.h)) { e.vy = 7.9; e.ground = false; }
-  if (inWater && e.bumped) e.vy = 6;
-  if (inWater && !e.dive) e.vy = Math.min(e.vy + 16 * dt, 2.2);
+  // Float up, and hop out of the water at the shore.
+  if (inWater && e.bumped && get(Math.floor(e.x), Math.floor(e.y + 1.4), Math.floor(e.z)) === AIR) e.vy = 9.2;
+  else if (inWater && e.vy < 2.2) e.vy = Math.min(e.vy + 16 * dt, 2.2);
 }
 // First block along a line: {x,y,z, n:[side], d}
 function rayBlock(o, d, far) {
@@ -569,7 +597,7 @@ function useHand(dt) {
   if (me.swing <= 0) { me.swing = 1; sound("dig"); }
   dig.t += dt / BLOCKS[type][3];
   if (dig.t >= 1) {
-    puff(b.x + 0.5, b.y + 0.5, b.z + 0.5, { 1: GRASS, 2: BROWN, 3: STONE, 4: mix(PAPER, SUN, 0.28), 5: BROWN, 6: shade(GRASS, 0.7) }[type], 12, 2);
+    puff(b.x + 0.5, b.y + 0.5, b.z + 0.5, { 1: GRASS, 2: BROWN, 3: STONE, 4: mix(PAPER, SUN, 0.28), 5: BROWN, 6: shade(GRASS, 0.7), 9: W }[type], 12, 2);
     const sea = b.y <= SEA && [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]].some(([x, y, z]) => get(b.x + x, b.y + y, b.z + z) === WATER);
     setBlock(b.x, b.y, b.z, sea ? WATER : AIR);
     save.inv[BLOCKS[type][4]]++; sound("pop"); dig = null; nextHit = clock + 0.12; drawBar();
@@ -644,7 +672,7 @@ const rotZ = (a) => { const c = Math.cos(a), s = Math.sin(a); return new Float32
 const chain = (...m) => m.reduce(mul);
 let VP = null, viewW = 1, viewH = 1, fogColor = SKY, tint = W, handMesh = null;
 function perspective(fov, near, far) { const f = 1 / Math.tan(fov / 2); return new Float32Array([f / (viewW / viewH), 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0]); }
-function startThings(vp, near = 34, far = 62) {
+function startThings(vp, near = SEE - 36, far = SEE) {
   gl.useProgram(thing.p); gl.bindBuffer(gl.ARRAY_BUFFER, cubeBuf);
   gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.disableVertexAttribArray(2);
   gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
@@ -668,7 +696,7 @@ function bindLand(buf) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.vertexAttribPoi
 function startLand(vp, alpha) {
   gl.useProgram(land.p); for (const i of [0, 1, 2]) gl.enableVertexAttribArray(i);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadIndex);
-  gl.uniformMatrix4fv(land.u.uVP, false, vp); gl.uniform3fv(land.u.uTint, tint); gl.uniform3fv(land.u.uFog, fogColor); gl.uniform2f(land.u.uFar, 34, 62); gl.uniform1f(land.u.uAlpha, alpha); gl.uniform3f(land.u.uMove, 0, 0, 0);
+  gl.uniformMatrix4fv(land.u.uVP, false, vp); gl.uniform3fv(land.u.uTint, tint); gl.uniform3fv(land.u.uFog, fogColor); gl.uniform2f(land.u.uFar, SEE - 36, SEE); gl.uniform1f(land.u.uAlpha, alpha); gl.uniform3f(land.u.uMove, 0, 0, 0);
 }
 const looseBuf = {};
 function drawCubeTile(tileOf, x, y, z, grow, vp, alpha = 1) {
@@ -677,12 +705,17 @@ function drawCubeTile(tileOf, x, y, z, grow, vp, alpha = 1) {
   looseBuf.b ||= gl.createBuffer(); startLand(vp, alpha); bindLand(looseBuf.b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
   gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0);
 }
+const chunkFar = (ch) => Math.hypot(ch.x + CH / 2 - me.x, ch.z + CH / 2 - me.z);
 const SWORD_ART = ["..........bb", ".........bbb", "........bbb.", ".......bbb..", "......bbb...", ".....bbb....", ".g..bbb.....", ".ggbbb......", "..ggb.......", ".hhgg.......", "hhh..gg.....", "hh.........."];
 function render(dt) {
   const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
   viewW = w; viewH = h;
-  for (const ch of chunks) if (ch.dirty) meshChunk(ch);
+  // Build the land around you, closest first, a little in every picture
+  const looks = lookDir(), t0 = performance.now();
+  nearby = chunks.filter((ch) => (ch.far = chunkFar(ch)) < SEE + 14).sort((p, q) => p.far - q.far);
+  for (const ch of nearby) if (ch.dirty && (ch.now || ch.far < 14 || performance.now() - t0 < 9)) meshChunk(ch);
+  nearby = nearby.filter((ch) => ch.solid && (ch.far < 26 || (ch.x + CH / 2 - me.x) * looks[0] + (ch.z + CH / 2 - me.z) * looks[2] > -14));
   const night = nightness(), t = save.clock % (DAY + NIGHT), dusk = Math.max(0, 1 - Math.abs(t - DAY + 7) / 9, 1 - Math.abs(t - DAY - NIGHT + 6) / 8);
   fogColor = mix(mix(mix(SKY, W, 0.45), mix(shade(mix(SKY, GRAPE, 0.3), 0.3), INK, 0.15), night), mix(RED, SUN, 0.5), dusk * 0.4);
   tint = mix(W, mix(SKY, GRAPE, 0.3).map((v) => v * 0.78), night);
@@ -704,7 +737,7 @@ function render(dt) {
   // Land
   startLand(VP, 1); bindLand(seaBuf);
   for (let i = 0; i < 4; i++) gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, i * 2 * 12);
-  for (const ch of chunks) if (ch.solid.quads) { bindLand(ch.solid.buf); gl.drawElements(gl.TRIANGLES, ch.solid.quads * 6, gl.UNSIGNED_SHORT, 0); }
+  for (const ch of nearby) if (ch.solid.quads) { bindLand(ch.solid.buf); gl.drawElements(gl.TRIANGLES, ch.solid.quads * 6, gl.UNSIGNED_SHORT, 0); }
   if (dig && dig.t > 0.05) drawCubeTile(() => 16 + Math.min(4, Math.floor(dig.t * 5)), dig.x, dig.y, dig.z, 1.008, VP);
   startThings(VP);
   // Thin frame around the block you look at
@@ -720,7 +753,7 @@ function render(dt) {
   // Water, see-through
   startLand(VP, 0.74); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   bindLand(seaBuf); for (let i = 0; i < 4; i++) gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, (i * 2 + 1) * 12);
-  for (const ch of chunks) if (ch.water.quads) { bindLand(ch.water.buf); gl.drawElements(gl.TRIANGLES, ch.water.quads * 6, gl.UNSIGNED_SHORT, 0); }
+  for (const ch of nearby) if (ch.water.quads) { bindLand(ch.water.buf); gl.drawElements(gl.TRIANGLES, ch.water.quads * 6, gl.UNSIGNED_SHORT, 0); }
   gl.disable(gl.BLEND);
   // Your hand
   if (state === "play" || state === "pause") {
@@ -923,10 +956,13 @@ function frame(now) {
   $("hurt").style.opacity = hurtFade; $("under").style.opacity = get(Math.floor(me.x), Math.floor(me.y + 1.6), Math.floor(me.z)) === WATER ? 0.45 : 0;
   $("cross").classList.toggle("is-mob", !!(aim && aim.m));
   const time = nightness() > 0.5 ? "🌙 Night" : "☀️ Day"; if (time !== lastTime) { $("chipTime").textContent = time; if (lastTime && state === "play") toast(time === "🌙 Night" ? "Night! Mobs are coming!" : "Good morning!"); lastTime = time; }
+  const hx = N / 2 - me.x, hz = N / 2 - me.z, away = Math.round(Math.hypot(hx, hz));
+  $("chipHome").hidden = away < 30;
+  if (away >= 30) { $("homeFar").textContent = away; $("homeArrow").style.transform = `rotate(${me.yaw - Math.atan2(hx, hz)}rad)`; }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__life = { me, input, step, addMob, play, pause, get save() { return save; }, get state() { return state; }, get mobs() { return mobs; }, set mobs(v) { mobs = v; }, get, topOf, solid, setBlock, place, pick, kinds: MOBS, hurtMe, get aim() { return aim; }, hitMob };
+window.__life = { me, input, step, addMob, play, pause, get save() { return save; }, get state() { return state; }, get mobs() { return mobs; }, set mobs(v) { mobs = v; }, get, topOf, solid, N, chunks, setBlock, place, pick, kinds: MOBS, hurtMe, get aim() { return aim; }, hitMob };
 })();
 </script>
 
