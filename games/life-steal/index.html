@@ -721,9 +721,9 @@ const input = { keys: new Set(), hit: false, sx: 0, sz: 0, jump: false };
 const DAY = 150, NIGHT = 80;
 // ─── Bleeding and falling over ──────────────────────────────
 // Wounds sit on the body and drip. Drops paint small square stains, and full squares spill over, so puddles grow.
-const BLOOD = shade(RED, 0.68), CELL = 6, REST = 9, SINK = 1.6;
-let drops = [], stains = new Map(), fallen = null;
-const strips = { list: [], wait: 0, old: true };
+const BLOOD = shade(RED, 0.68), CELL = 6, REST = 9, MOST_BLOOD = 12000, MOST_BODIES = 200;
+let drops = [], stains = new Map(), fallen = null, bodies = [], bodyCheck = 0; // blood and bodies stay where they are
+const puddle = { buf: null, count: 0, wait: 0, old: true };
 // The body, not the head: the lowest of the big parts.
 const trunkOf = (k) => { const vol = (q) => q[1][0] * q[1][1] * q[1][2], all = k.parts.filter((q) => !q[3]), most = Math.max(...all.map(vol)); return all.filter((q) => vol(q) > most * 0.5).sort((a, b) => a[0][1] - b[0][1])[0]; };
 function wound(m, wx, wz) {
@@ -754,10 +754,9 @@ function stain(x, y, z) {
     if (solid(bx, y - 1, bz) && !solid(bx, y, bz) && get(bx, y, bz) !== WATER) {
       const old = stains.get(key);
       if (!old) {
-        if (stains.size >= 420) stains.delete(stains.keys().next().value);
-        stains.set(key, { x: (cx + 0.5) / CELL, y, z: (cz + 0.5) / CELL, bx, bz, life: rnd(15, 18), color: shade(BLOOD, rnd(0.86, 1.06)) }); strips.old = true; return;
+        if (stains.size >= MOST_BLOOD) stains.delete(stains.keys().next().value);
+        stains.set(key, { x: (cx + 0.5) / CELL, y, z: (cz + 0.5) / CELL, bx, bz }); puddle.old = true; return;
       }
-      old.life = Math.max(old.life, 12);
     } else { cx = Math.floor(x * CELL); cz = Math.floor(z * CELL); }
     if (Math.random() < 0.5) cx += Math.random() < 0.5 ? 1 : -1; else cz += Math.random() < 0.5 ? 1 : -1;
   }
@@ -771,7 +770,15 @@ function stepBlood(dt) {
     d.y = y;
   }
   drops = drops.filter((d) => d.life > 0);
-  for (const [key, q] of stains) if ((q.life -= dt) <= 0 || !solid(q.bx, q.y - 1, q.bz) || solid(q.bx, q.y, q.bz)) stains.delete(key);
+  // Bodies fall down when you dig away the ground under them.
+  const look = (bodyCheck -= dt) <= 0; if (look) bodyCheck = 0.4;
+  for (const m of bodies) if (look || m.moving) { const y = m.y; moveBody(m, dt); m.moving = Math.abs(m.y - y) > 0.0005; if (m.moving) m.cast = null; }
+  // Blood only goes away with the block it is on.
+  if (look) for (const [key, q] of stains) if (!solid(q.bx, q.y - 1, q.bz) || solid(q.bx, q.y, q.bz)) { stains.delete(key); puddle.old = true; }
+}
+function rest(m) {
+  Object.assign(m, { dead: Math.max(m.dead, 3), yaw: m.layYaw, vx: 0, vz: 0, flash: 0, bleed: 0, cast: null });
+  bodies.push(m); if (bodies.length > MOST_BODIES) bodies.shift();
 }
 // Animals fall on their side, spiders roll over, everybody else falls on their back.
 const fallWay = (m) => (m.type === "spider" ? "roll" : KIND.includes(m.type) ? "side" : "back");
@@ -788,15 +795,14 @@ function startFall(m) {
 function lieDown(m, dt) {
   m.dead += dt; m.vx *= 0.9; m.vz *= 0.9; m.yaw = turnTo(m.yaw, m.layYaw, dt * 9); moveBody(m, dt);
   if (m.k.big && !m.thud && m.dead > 0.85) { m.thud = true; shake = Math.max(shake, 0.2); sound("slam"); }
-  if (m.dead > REST + SINK && m !== fallen) m.gone = true;
+  if (m.dead > REST && m !== fallen) { m.gone = true; rest(m); }
 }
 function poseOf(m) {
   const stand = chain(move(m.x, m.y, m.z), rotY(m.yaw));
   if (!m.dead) return stand;
   const way = fallWay(m), k = Math.min(1, m.dead / (m.k.big ? 0.9 : 0.5)) ** 2, solidParts = m.k.parts.filter((q) => !q[3]);
   const lift = m.k["lift" + way] ||= Math.max(...solidParts.map(([p, q]) => (way === "side" ? q[0] / 2 - p[0] : way === "back" ? q[2] / 2 - p[2] : p[1] + q[1] / 2)));
-  const sink = m === fallen ? 0 : clamp((m.dead - REST) / SINK, 0, 1) * (way === "roll" ? m.h * 1.2 : lift * 2.4);
-  return chain(move(m.x, m.y + lift * k - sink, m.z), rotY(m.yaw), way === "side" ? rotZ(k * Math.PI / 2) : way === "back" ? rotX(-k * Math.PI / 2) : rotZ(k * Math.PI));
+  return chain(move(m.x, m.y + lift * k, m.z), rotY(m.yaw), way === "side" ? rotZ(k * Math.PI / 2) : way === "back" ? rotX(-k * Math.PI / 2) : rotZ(k * Math.PI));
 }
 // While you lie on the ground, bodies keep falling and bleeding.
 function afterDeath(dt) {
@@ -812,6 +818,7 @@ function respawn() {
   for (let i = 0; i < 200; i++) { const a = i * 2.4, r = Math.sqrt(i), px = Math.floor(N / 2 + Math.cos(a) * r), pz = Math.floor(N / 2 + Math.sin(a) * r); if (get(px, topOf(px, pz), pz) === GRASS_B) { x = px; z = pz; break; } }
   Object.assign(me, { x: x + 0.5, y: topOf(x, z) + 1, z: z + 0.5, vx: 0, vy: 0, vz: 0, hp: save.hearts * 2, alive: true, safe: 3, pitch: -0.12 });
   me.fallFrom = me.y;
+  for (const m of [fallen, ...mobs]) if (m && m.dead && !m.gone) rest(m);
   mobs = []; arrows = []; drops = []; fallen = null; me.bleed = 0; dig = null; input.hit = false;
   for (let i = 0; i < 9; i++) spawnMob(false, true);
 }
@@ -991,6 +998,7 @@ function startThings(vp, dark, hand = 0) {
 }
 // soft: how round the edges are (0 = sharp box). shine: 0 = fur, 1 = metal, -1 = glows by itself
 function cube(m, s, color, soft = 0, shine = 0) {
+  if (record) { record.push([m, s, color, soft, shine]); return; }
   const small = Math.min(...s), round = soft && small > 0.09;
   useCube(round ? roundBuf : cubeBuf);
   gl.uniformMatrix4fv(brush.u.uM, false, m); gl.uniform3f(brush.u.uH, s[0] / 2, s[1] / 2, s[2] / 2); gl.uniform1f(brush.u.uR, round ? small * soft : 0);
@@ -1047,6 +1055,25 @@ function lightNow(e) {
   const px = SHADE_FAR * 2 / SHADE_PX, cx = Math.round(dot(x, e) / px) * px, cy = Math.round(dot(y, e) / px) * px, cz = dot(z, e), R = SHADE_FAR, Z = 90;
   glow.map = new Float32Array([x[0] / R, y[0] / R, -z[0] / Z, 0, x[1] / R, y[1] / R, -z[1] / Z, 0, x[2] / R, y[2] / R, -z[2] / Z, 0, -cx / R, -cy / R, cz / Z, 1]);
 }
+// A body that lies still keeps the list of its boxes, so many bodies are easy to draw.
+let record = null, seen = [];
+function drawBody(m) {
+  if (!m.cast) { record = m.cast = []; drawMob(m); record = null; }
+  if (brush === thing) gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0);
+  const near = m.far < 18; for (const [p, s, color, soft, shine] of m.cast) cube(p, s, color, near ? soft : 0, shine);
+}
+// All blood squares together are one shape.
+function drawBlood(dt) {
+  if ((puddle.wait -= dt) <= 0 && puddle.old) {
+    puddle.old = false; puddle.wait = 0.12; puddle.count = stains.size * 6;
+    const v = new Float32Array(puddle.count * 6), h = 0.5 / CELL; let i = 0;
+    for (const q of stains.values()) for (const [a, b] of [[-h, -h], [-h, h], [h, h], [-h, -h], [h, h], [h, -h]]) { v[i] = q.x + a; v[i + 1] = q.y + 0.014; v[i + 2] = q.z + b; v[i + 4] = 1; i += 6; }
+    puddle.buf ||= gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, puddle.buf); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); cubeNow = null;
+  }
+  if (!puddle.count) return;
+  useCube(puddle.buf); gl.uniformMatrix4fv(thing.u.uM, false, size(1, 1, 1)); gl.uniform3f(thing.u.uH, 1, 1, 1); gl.uniform1f(thing.u.uR, 0); gl.uniform3fv(thing.u.uColor, mix(shade(RED, 0.5), shade(BROWN, 0.4), 0.3)); gl.uniform1f(thing.u.uShine, 0.06);
+  gl.drawArrays(gl.TRIANGLES, 0, puddle.count);
+}
 function drawShadows(around) {
   if (!shadeMap) return;
   gl.bindFramebuffer(gl.FRAMEBUFFER, shadeMap.fb); gl.viewport(0, 0, SHADE_PX, SHADE_PX); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1055,6 +1082,7 @@ function drawShadows(around) {
   startThings(glow.map, true);
   for (const m of mobs) drawMob(m);
   if (fallen) drawMob(fallen);
+  for (const m of seen) if (m.far < 30) drawBody(m);
   if (state !== "menu" && me.alive) { // you have a shadow too
     const b = chain(move(me.x, me.y, me.z), rotY(me.yaw)), k = Math.sin(me.bob * 1.6) * Math.min(0.7, Math.hypot(me.vx, me.vz) * 0.14);
     cube(mul(b, move(0, 1.05, 0)), [0.48, 0.66, 0.26], W); cube(mul(b, move(0, 1.6, 0)), [0.36, 0.38, 0.36], W);
@@ -1085,6 +1113,8 @@ function render(dt) {
     const k = smooth(0, 1, fallen.dead / 1.1); for (let i = 0; i < 3; i++) e[i] = lerp(e[i], mid[i] + back[i] * far, k);
     tip = lerp(me.pitch, -Math.atan2(3.1, 2.5), k);
   }
+  for (const m of bodies) m.far = Math.hypot(m.x - e[0], m.z - e[2]);
+  seen = bodies.filter((m) => m.far < 64).sort((p, q) => p.far - q.far).slice(0, 80);
   lightNow(e); drawShadows(around);
   gl.viewport(0, 0, canvas.width, canvas.height); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const view = chain(rotZ(Math.sin(clock * 50) * shake * 0.05), rotX(-tip), rotY(Math.PI - me.yaw), move(-e[0], -e[1] - Math.abs(Math.sin(me.bob * 1.6)) * 0.07 * bob, -e[2]));
@@ -1109,6 +1139,7 @@ function render(dt) {
   }
   for (const m of mobs) drawMob(m);
   if (fallen) drawMob(fallen);
+  for (const m of seen) if ((m.x - me.x) * looks[0] + (m.z - me.z) * looks[2] > -4) drawBody(m);
   // Life bars over the giants
   gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0); gl.uniform1f(thing.u.uPlain, 1);
   for (const m of mobs) if (m.k.big && !m.dead) {
@@ -1118,17 +1149,7 @@ function render(dt) {
   gl.uniform1f(thing.u.uPlain, 0);
   for (const r of arrows) cube(chain(move(r.x, r.y, r.z), rotY(Math.atan2(r.vx, r.vz)), rotX(-Math.atan2(r.vy, Math.hypot(r.vx, r.vz)))), [0.05, 0.05, 0.7], BROWN);
   for (const d of drops) cube(move(d.x, d.y, d.z), [d.s, d.s * 1.7, d.s], d.color);
-  // Neighbor squares in a row are drawn as one long strip, that is much faster.
-  if (strips.old || (strips.wait -= dt) <= 0) {
-    strips.old = false; strips.wait = 0.25; strips.list = [];
-    const rows = new Map();
-    for (const q of stains.values()) { const key = q.y + "," + Math.round(q.z * CELL * 2); if (!rows.has(key)) rows.set(key, []); rows.get(key).push(q); }
-    for (const row of rows.values()) {
-      row.sort((a, b) => a.x - b.x); let run = null;
-      for (const q of row) { const w = Math.min(1, q.life / 2) / CELL; if (run && w === 1 / CELL && run.w === w && Math.abs(q.x - run.to - w) < 0.01) run.to = q.x; else strips.list.push(run = { from: q.x, to: q.x, y: q.y, z: q.z, w, color: q.color }); }
-    }
-  }
-  for (const q of strips.list) cube(move((q.from + q.to) / 2, q.y + 0.012, q.z), [q.to - q.from + q.w, 0.024, q.w], q.color);
+  drawBlood(dt);
   for (const b of bits) cube(move(b.x, b.y, b.z), [b.s, b.s, b.s], b.color, 0.4);
   // Water, see-through
   setLight(water); gl.uniformMatrix4fv(water.u.uVP, false, VP); gl.uniform3fv(water.u.uDeep, lin(mix(shade(SKY, 0.5), LEAF, 0.22), 0.8));
@@ -1233,7 +1254,7 @@ function showPanel(html, buttons) {
   const p = $("panel"); p.hidden = false; p.innerHTML = `<div class="panel">${html}<div class="row"></div></div>`;
   for (const [label, cls, fn] of buttons) { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = label; b.addEventListener("click", () => fn(b)); p.querySelector(".row").append(b); }
 }
-const startOver = ["Start over", "btn btn--ghost", (b) => { if (!sure) { sure = true; b.textContent = "Really? Tap again"; return; } save = fresh(); best = START_HEARTS; shownHearts = 0; slot = 0; writeSave(); loadWorld(); chunks.forEach((c) => { c.dirty = true; }); respawn(); play(); }];
+const startOver = ["Start over", "btn btn--ghost", (b) => { if (!sure) { sure = true; b.textContent = "Really? Tap again"; return; } save = fresh(); best = START_HEARTS; shownHearts = 0; slot = 0; writeSave(); loadWorld(); chunks.forEach((c) => { c.dirty = true; }); respawn(); bodies = []; stains.clear(); puddle.old = true; play(); }];
 function menu() {
   state = "menu"; sure = false; $("hud").hidden = true;
   const old = save.kills > 0 || gifted() || Object.keys(save.edits).length > 0;
@@ -1353,7 +1374,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.__life = { me, input, step, addMob, play, pause, get save() { return save; }, get state() { return state; }, get mobs() { return mobs; }, set mobs(v) { mobs = v; }, get, topOf, solid, N, chunks, setBlock, place, pick, kinds: MOBS, hurtMe, count, showChallenges, challenges: CHALLENGES, spawnMob, stepBlood, get stains() { return stains; }, get drops() { return drops; }, get fallen() { return fallen; }, get aim() { return aim; }, hitMob };
+window.__life = { me, input, step, addMob, play, pause, get save() { return save; }, get state() { return state; }, get mobs() { return mobs; }, set mobs(v) { mobs = v; }, get, topOf, solid, N, chunks, setBlock, place, pick, kinds: MOBS, hurtMe, count, showChallenges, challenges: CHALLENGES, spawnMob, stepBlood, get stains() { return stains; }, get drops() { return drops; }, get bodies() { return bodies; }, get fallen() { return fallen; }, get aim() { return aim; }, hitMob };
 })();
 </script>
 
