@@ -500,7 +500,7 @@ const SWORDS = [{ at: 0, name: "Wooden sword", color: mix(BROWN, SUN, 0.35), hit
 const swordTier = () => { let t = 0; SWORDS.forEach((s, i) => { if (best >= s.at) t = i; }); return t; };
 const SLOTS = [0, DIRT, ROCK, SAND, LOG, LEAVES];
 const me = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, w: 0.3, h: 1.75, yaw: 0, pitch: 0, hp: 20, alive: true, safe: 0, swing: 0, bob: 0, fallFrom: 0 };
-let best = Math.max(save.hearts, save.best || 0), slot = 0, state = "menu", clock = 0, shake = 0, dig = null, aim = null, nextHit = 0, quiet = 0, spawnTimer = 0;
+let best = Math.max(save.hearts, save.best || 0), slot = 0, state = "menu", clock = 0, shake = 0, dig = null, aim = null, nextHit = 0, quiet = 0, heartRain = 1, spawnTimer = 0;
 const input = { keys: new Set(), hit: false, sx: 0, sz: 0, jump: false };
 const DAY = 150, NIGHT = 80;
 const nightness = () => { const t = save.clock % (DAY + NIGHT); return smooth(DAY - 14, DAY, t) * (1 - smooth(DAY + NIGHT - 12, DAY + NIGHT, t)); };
@@ -609,6 +609,8 @@ function step(dt) {
   me.safe = Math.max(0, me.safe - dt); me.swing = Math.max(0, me.swing - dt * 4); shake = Math.max(0, shake - dt * 1.5);
   // Hearts slowly fill up again when nobody hurts you.
   if ((quiet -= dt) <= 0 && me.hp < save.hearts * 2) { quiet = 1.6; me.hp = Math.min(save.hearts * 2, me.hp + 1); drawHearts(); }
+  // With the secret gift, a new heart comes every second, no mobs needed.
+  if (gifted() && (heartRain -= dt) <= 0) { heartRain += 1; save.bonus = (BigInt(save.bonus) + 1n).toString(); saveSoon ||= 3; drawHearts(); }
   useHand(dt);
   for (const m of mobs) { updateMob(m, dt); if (!me.alive) return; }
   mobs = mobs.filter((m) => !m.gone);
