@@ -309,7 +309,7 @@ function program(vs, fs, attrs) {
   for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
   return { p, u };
 }
-let land, thing, water, heaven, landDark, thingDark, gore, atlas, cubeBuf, roundBuf, skyBuf, quadIndex, seaBuf, shadeMap = null;
+let land, lawn, thing, water, heaven, landDark, thingDark, gore, atlas, cubeBuf, roundBuf, skyBuf, quadIndex, seaBuf, shadeMap = null;
 const ROUND = 6 * 25 * 6, SHADE_PX = 2048, SHADE_FAR = 46;
 const chunks = [], SEE = 100;
 let nearby = [];
@@ -346,11 +346,22 @@ function initGL() {
       if (deep > 0.) { float w = n3(vec3(vP.xz * 1.6 + uTime * .3, uTime * .6)); l += uSunCol * .5 * s * pow(1. - abs(w * 2. - 1.), 6.); c *= exp(-min(deep, 6.) * vec3(.55, .2, .14)) * .8; }
       gl_FragColor = vec4(tone(haze(c * l, vP)), 1.);
     }`, landIn);
+  // Short grass everywhere: the ground again in thin layers, with only the blades left
+  lawn = program(landVS.replace("uniform float uTime;", "uniform float uTime, uTall, uShell;").replace("gl_Position", "p.y += uTall * uShell; p.xz += (.35 + .3 * wind) * uTall * uShell * uShell * vec2(.8, .5); gl_Position"), LIGHT + `varying vec2 vUv; varying float vL; varying float vKind; varying vec3 vP; varying vec3 vN; uniform sampler2D uTex; uniform float uShell, uTall;
+    void main() {
+      float far = length(uEye - vP), bend = uTall * uShell * uShell; vec2 g = (vP.xz - bend * vec2(.28, .175)) * 30.; g += (vec2(n3(vec3(g * .3, 1.)), n3(vec3(g * .3, 9.))) - .5) * 1.4;
+      float k = h31(vec3(floor(g), 3.)), tall = (.3 + .7 * k) * (.35 + .9 * n3(vec3(vP.xz * .9, 4.))) * (1. - smoothstep(11., 22., far)) * smoothstep(.6, .8, normalize(vN).y);
+      if (tall < uShell || length(fract(g) - .5) > .62 - .5 * uShell / max(tall, .01)) discard;
+      vec4 t = texture2D(uTex, vUv); vec3 c = pow(t.rgb, vec3(2.2)); float big = n3(vP * .19) * .6 + n3(vP * .83 + 7.) * .4;
+      c *= mix(vec3(.72, .78, .8), vec3(1.22, 1.14, 1.02), big) * (.5 + .85 * uShell) * mix(vec3(.85, .95, .85), vec3(1.25, 1.12, .8), fract(k * 91.));
+      float s = sunlit(vP, vec3(0., 1., 0.)); vec3 v = normalize(uEye - vP), l = uAmb * vL * vL + uSunCol * s * (.3 + .55 * max(dot(normalize(vN), uSun), 0.) + .35 * uShell * pow(max(dot(-v, uSun), 0.), 3.));
+      gl_FragColor = vec4(tone(haze(c * l, vP)), 1.);
+    }`, landIn);
   landDark = program(landVS, `precision mediump float; varying vec2 vUv; uniform sampler2D uTex; void main() { if (texture2D(uTex, vUv).a < .45) discard; gl_FragColor = vec4(1.); }`, landIn);
   // Things are boxes with round edges. uH = half size, uR = how round.
-  const thingVS = `precision highp float; attribute vec3 aPos; attribute vec3 aN; uniform mat4 uVP; uniform mat4 uM; uniform vec3 uH; uniform float uR; varying vec3 vQ; varying vec3 vN; varying vec3 vP;
-    void main() { vQ = aPos * (uH - uR) + aN * uR; vec4 p = uM * vec4(vQ, 1.); vP = p.xyz; vN = mat3(uM[0].xyz, uM[1].xyz, uM[2].xyz) * aN; gl_Position = uVP * p; }`;
-  thing = program(thingVS, LIGHT + `varying vec3 vQ; varying vec3 vN; varying vec3 vP; uniform vec3 uColor, uBlood, uDown; uniform vec4 uFlash, uWound[5]; uniform float uPlain, uShine, uHand, uWounds, uRun;
+  const thingVS = `precision highp float; attribute vec3 aPos; attribute vec3 aN; attribute vec4 aCol; uniform mat4 uVP; uniform mat4 uM; uniform vec3 uH, uComb; uniform float uR; varying vec3 vQ; varying vec3 vN; varying vec3 vP; varying vec4 vCol; varying vec3 vRoot;
+    void main() { vCol = aCol; vRoot = aPos; vQ = aPos * (uH - uR) + aN * uR + (uComb - aN * dot(aN, uComb)) * aCol.a; vec4 p = uM * vec4(vQ, 1.); vP = p.xyz; vN = mat3(uM[0].xyz, uM[1].xyz, uM[2].xyz) * aN; gl_Position = uVP * p; }`;
+  thing = program(thingVS, LIGHT + `varying vec3 vQ; varying vec3 vN; varying vec3 vP; varying vec4 vCol; varying vec3 vRoot; uniform vec3 uColor, uBlood, uDown; uniform float uShell, uDense, uFurry; uniform vec4 uFlash, uWound[5]; uniform float uPlain, uShine, uHand, uWounds, uRun;
     // Wet blood on a body: a spot at every wound, and thin lines running down from it
     float bloody() {
       float b = 0., rough = (n3(vP * 26.) - .5) * .5 + (n3(vP * 9.) - .5) * .5;
@@ -364,9 +375,16 @@ function initGL() {
     }
     void main() {
       if (uPlain > .5) { gl_FragColor = vec4(uColor, 1.); return; }
-      vec3 c = pow(uColor, vec3(2.2)), n = normalize(vN), v = normalize(uHand > .5 ? -vP : uEye - vP), sun = uHand > .5 ? normalize(vec3(.3, .8, .5)) : uSun;
+      // Fur is drawn in layers. Every hair is a small dot that is there in the low layers and gone in the high ones.
+      float hair = 0.;
+      if (uShell > 0.) {
+        vec3 q = vRoot * uDense + (n3(vRoot * uDense * .22) - .5) * 1.6; hair = h31(floor(q)) * (.45 + .75 * n3(vRoot * uDense * .13)) * vCol.a;
+        if (hair < uShell || length(fract(q) - .5) > .78 - .5 * uShell / max(hair, .01)) discard;
+      }
+      vec3 c = pow(uColor * vCol.rgb, vec3(2.2)), n = normalize(vN), v = normalize(uHand > .5 ? -vP : uEye - vP), sun = uHand > .5 ? normalize(vec3(.3, .8, .5)) : uSun;
       float fur = n3(vQ * vec3(70., 26., 70.) + 9.) * .55 + n3(vQ * 11.) * .45;
-      c *= mix(.6 + .75 * fur, .9 + .2 * fur, min(uShine * 2., 1.));
+      if (uFurry > .5) c *= mix(.82 + .3 * fur, (.5 + .75 * uShell) * (.8 + .4 * n3(vRoot * uDense * .5)), vCol.a * step(.001, uShell + uFurry - 1.));
+      else c *= mix(.6 + .75 * fur, .9 + .2 * fur, min(uShine * 2., 1.));
       n = normalize(n + (1. - uShine) * .35 * (fur - .5) * vec3(.6, 1., .6));
       float s = uHand > .5 ? sunlit(uEye + uSun, vec3(0.)) : sunlit(vP, normalize(vN));
       vec3 l = mix(uBounce, uAmb, n.y * .5 + .5) + uSunCol * s * max(dot(n, sun) * .88 + .12, 0.), r = c * l;
@@ -380,8 +398,8 @@ function initGL() {
       }
       r = mix(r, pow(uFlash.rgb, vec3(2.2)) * (uAmb + uSunCol * .4), uFlash.a);
       gl_FragColor = vec4(tone(uHand > .5 ? r : haze(r, vP)), 1.);
-    }`, ["aPos", "aN"]);
-  thingDark = program(thingVS, "precision mediump float; void main() { gl_FragColor = vec4(1.); }", ["aPos", "aN"]);
+    }`, ["aPos", "aN", "aCol"]);
+  thingDark = program(thingVS, "precision mediump float; void main() { gl_FragColor = vec4(1.); }", ["aPos", "aN", "aCol"]);
   // Puddles: liquid with a smooth, round edge. aAmount = how much blood is at the four corners of the square, aDeep = how deep, aBorn = when it fell.
   gore = program(`precision highp float; attribute vec3 aPos; attribute vec2 aUv; attribute vec4 aAmount; attribute vec2 aDeep; uniform mat4 uVP; varying vec3 vP; varying vec2 vU, vDeep; varying vec4 vA; void main() { vP = aPos; vU = aUv; vA = aAmount; vDeep = aDeep; gl_Position = uVP * vec4(aPos, 1.); }`, LIGHT + `varying vec3 vP; varying vec2 vU, vDeep; varying vec4 vA; uniform vec3 uThin, uThick; uniform float uCell;
     void main() {
@@ -464,7 +482,7 @@ function initGL() {
 // ─── Pictures for the blocks ────────────────────────────────
 // Every picture is 128 dots wide and sits in the middle of a 256 cell, with more of itself around it.
 let atlasCanvas;
-const EARTH = mix(BROWN, SOFT, 0.3), TURF = mix(shade(LEAF, 0.6), mix(SUN, BROWN, 0.5), 0.28), TREE = mix(shade(LEAF, 0.46), mix(SUN, BROWN, 0.5), 0.2), DUNE = mix(PAPER, mix(SUN, BROWN, 0.4), 0.42), GREY = mix(STONE, SKY, 0.06);
+const EARTH = mix(BROWN, SOFT, 0.3), TURF = mix(mix(shade(LEAF, 0.56), mix(SUN, BROWN, 0.55), 0.34), SOFT, 0.14), TREE = mix(mix(shade(LEAF, 0.42), mix(SUN, BROWN, 0.55), 0.24), SOFT, 0.12), DUNE = mix(PAPER, mix(SUN, BROWN, 0.4), 0.42), GREY = mix(STONE, SKY, 0.06);
 function paintAtlas() {
   const S = 128, c = atlasCanvas = document.createElement("canvas"); c.width = S * 16; c.height = S * 8;
   const out = c.getContext("2d");
@@ -495,7 +513,7 @@ function paintAtlas() {
   tile(6, (u, v, r) => { const x = u - 0.48, y = v - 0.51, d = Math.hypot(x, y) + (fbm(u, v, 3, 3, 90) - 0.5) * 0.05, a = Math.atan2(y, x), w = Math.max(Math.abs(u - 0.5), Math.abs(v - 0.5)); return w > 0.45 ? shade(mix(BROWN, GREY, 0.3), 0.5 + r * 0.3) : shade(mix(mix(BROWN, PAPER, 0.5), SUN, 0.08), (0.82 + 0.13 * Math.sin(d * 105) + (r - 0.5) * 0.08) * (Math.abs(Math.sin(a * 3.5 + 1)) < 0.03 + d * 0.02 ? 0.72 : 1)); }, null, "sides");
   tile(7, null, (g, a) => { for (let i = 0; i < 430; i++) a(h(i, 11) * S, h(i, 12) * S, () => { const l = 6 + h(i, 13) * 6, col = shade(mix(TREE, mix(SUN, LEAF, 0.5), h(i, 14) * 0.24), 0.36 + i / 430 * 0.62 + h(i, 15) * 0.26); g.rotate(h(i, 16) * TAU); g.fillStyle = css(col); g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -l * 0.62, l, 0); g.quadraticCurveTo(0, l * 0.62, -l, 0); g.fill(); g.strokeStyle = css(shade(col, 0.72)); g.lineWidth = 0.8; g.beginPath(); g.moveTo(-l, 0); g.lineTo(l * 0.8, 0); g.stroke(); }); });
   // A bunch of leaves for the trees, see-through around it
-  tile(15, null, (g) => { for (let i = 0; i < 270; i++) { const a = h(i, 111) * TAU, d = Math.sqrt(h(i, 112)) * (0.7 + 0.3 * Math.sin(a * 5 + 1)) * 54, l = 6 + h(i, 113) * 5, col = shade(mix(TREE, mix(SUN, LEAF, 0.5), h(i, 114) * 0.3), 0.5 + i / 270 * 0.55 + h(i, 115) * 0.3); g.save(); g.translate(64 + Math.cos(a) * d, 64 + Math.sin(a) * d); g.rotate(h(i, 116) * TAU); g.fillStyle = css(col); g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -l * 0.7, l, 0); g.quadraticCurveTo(0, l * 0.7, -l, 0); g.fill(); g.strokeStyle = css(shade(col, 0.75)); g.lineWidth = 0.7; g.beginPath(); g.moveTo(-l, 0); g.lineTo(l * 0.8, 0); g.stroke(); g.restore(); } }, "alone");
+  tile(15, null, (g) => { for (let i = 0; i < 520; i++) { const a = h(i, 111) * TAU, d = Math.sqrt(h(i, 112)) * (0.7 + 0.3 * Math.sin(a * 5 + 1)) * 54, l = 4.2 + h(i, 113) * 3.4, col = shade(mix(TREE, mix(SUN, LEAF, 0.5), h(i, 114) * 0.22), 0.45 + i / 520 * 0.55 + h(i, 115) * 0.3); g.save(); g.translate(64 + Math.cos(a) * d, 64 + Math.sin(a) * d); g.rotate(h(i, 116) * TAU); g.fillStyle = css(col); g.beginPath(); g.moveTo(-l, 0); g.quadraticCurveTo(0, -l * 0.7, l, 0); g.quadraticCurveTo(0, l * 0.7, -l, 0); g.fill(); g.strokeStyle = css(shade(col, 0.75)); g.lineWidth = 0.7; g.beginPath(); g.moveTo(-l, 0); g.lineTo(l * 0.8, 0); g.stroke(); g.restore(); } }, "alone");
   tile(9, (u, v, r) => shade(INK, 0.5 + fbm(u, v, 4, 4, 95) * 1.5 + r * 0.2));
   const snow = (u, v, r) => shade(mix(W, SKY, 0.05 + fbm(u, v, 3, 3, 97) * 0.1), 0.76 + fbm(u, v, 6, 6, 98) * 0.14 + (r > 0.985 ? 0.1 : 0));
   tile(10, snow);
@@ -605,8 +623,8 @@ function growLeaves(out, x, y, z) {
   for (const { n: d } of FACES) { const b = get(x + d[0], y + d[1], z + d[2]); if (b !== LEAVES && !opaque(x + d[0], y + d[1], z + d[2])) { free++; for (let i = 0; i < 3; i++) n[i] += d[i]; } }
   if (!free) return;
   const l = Math.hypot(...n) || 1, dir = n.map((v) => v / l), h = (k) => hash(x * 7 + y, z, 200 + k), mid = [x + 0.5 + (h(0) - 0.5) * 0.5, y + 0.5 + (h(1) - 0.5) * 0.4, z + 0.5 + (h(2) - 0.5) * 0.5], light = 0.62 + 0.38 * Math.min(1, free / 3), frost = get(x, natTop[x + z * N], z) === SNOW ? 23 : 22;
-  for (let k = 0; k < 4; k++) {
-    const yaw = h(3) * 3 + k * 1.05, tip = k === 3 ? 1.35 : (h(4 + k) - 0.5) * 1.1, S = 1.55 + h(8 + k) * 0.55, a = [Math.cos(yaw), 0, Math.sin(yaw)], b = [-Math.sin(yaw) * Math.sin(tip), Math.cos(tip), Math.cos(yaw) * Math.sin(tip)];
+  for (let k = 0; k < 6; k++) {
+    const yaw = h(3) * 3 + k * 1.05, tip = k === 3 ? 1.35 : (h(4 + k) - 0.5) * 1.5, S = 1.15 + h(12 + k) * 0.5, a = [Math.cos(yaw), 0, Math.sin(yaw)], b = [-Math.sin(yaw) * Math.sin(tip), Math.cos(tip), Math.cos(yaw) * Math.sin(tip)];
     UV.forEach(([s, t], i) => out.push(...mid.map((v, j) => v + a[j] * (s - 0.5) * S + b[j] * (0.5 - t) * S), ...tileUv(15, i), light, frost, ...dir));
   }
 }
@@ -628,7 +646,7 @@ function skinOf(x, y, z, b) {
 }
 const OVER = { [SNOW]: 3, [GRASS_B]: 2, [SAND]: 1 }; // what grows over what, where two kinds of ground meet
 function meshChunk(ch) {
-  const solidV = [], waterV = [], roof = new Map(), skins = new Map();
+  const solidV = [], waterV = [], lawnV = [], roof = new Map(), skins = new Map();
   const skinAt = (x, z) => { const k = x * 1000 + z; let v = skins.get(k); if (v === undefined) { v = 0; if (x >= 0 && z >= 0 && x < N && z < N && !crisp[x + z * N]) { const t = natTop[x + z * N]; v = skinOf(x, t, z, world[at(x, t, z)]); } skins.set(k, v); } return v; };
   const roofAt = (x, z) => { const k = x * 1000 + z; let v = roof.get(k); if (v === undefined) roof.set(k, v = x < 0 || z < 0 || x >= N || z >= N ? 0 : topOf(x, z)); return v; };
   const sheet = (x, y, z) => FACES[0].c.forEach((c) => waterV.push(x + c[0], y + 0.88, z + c[2], 0, 0, y + 0.88 - floorAt(x + c[0], z + c[2]), 0, 0, 1, 0));
@@ -658,6 +676,7 @@ function meshChunk(ch) {
       const hs = quad.map((q) => q[1]), uneven = fi === 0 && Math.max(...hs) - Math.min(...hs) > 1e-4;
       const from = uneven ? (crossWay(hs) ? 1 : 0) : quad[0][FLOATS] + quad[2][FLOATS] > quad[1][FLOATS] + quad[3][FLOATS] ? 1 : 0;
       for (let i = 0; i < 4; i++) solidV.push(...quad[(i + from) % 4].slice(0, FLOATS));
+      if (tile === 0) for (let i = 0; i < 4; i++) lawnV.push(...quad[(i + from) % 4].slice(0, FLOATS));
       // Snow lies over the edge of the grass, and grass over the edge of the sand
       if (fi !== 0 || y !== nat || crisp[x + z * N]) return;
       const own = OVER[skinAt(x, z)] || 0; let best = 0, kind = 0;
@@ -667,7 +686,7 @@ function meshChunk(ch) {
       for (let k = 0; k < 4; k++) { const i = (k + from) % 4, v = quad[i].slice(0, FLOATS); v[1] += 0.012; [v[3], v[4]] = tileUv(BLOCKS[kind][0], i); v[6] = weights[i]; solidV.push(...v); }
     });
   }
-  for (const [key, v] of [["solid", solidV], ["water", waterV]]) {
+  for (const [key, v] of [["solid", solidV], ["water", waterV], ["lawn", lawnV]]) {
     ch[key] ||= { buf: gl.createBuffer(), quads: 0 };
     ch[key].quads = Math.min(16383, v.length / FLOATS / 4);
     gl.bindBuffer(gl.ARRAY_BUFFER, ch[key].buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
@@ -735,17 +754,18 @@ const eyes = (y, z, gap, white, dark) => [-1, 1].flatMap((s) => [[[s * gap, y, z
 const pair = (x, y, z, s, c) => [-1, 1].map((q) => [[q * x, y, z], s, c]);
 // Legs with a thick upper part, a thin lower part and a hoof
 const legs = (w, h, l, s, c, hoof) => four(w, h, l, s, c).flatMap(([p, , , k]) => [[[p[0], h * 0.74, p[2]], [s * 1.02, h * 0.9, s * 1.2], c, k, h], [[p[0], h * 0.36, p[2]], [s * 0.76, h * 0.7, s * 0.8], shade(c, 0.96), k, h], [[p[0], 0.05, p[2] + 0.015], [s * 0.86, 0.1, s * 0.98], hoof, k, h]]);
-const HOOF = mix(INK, BROWN, 0.35), HAM = mix(PINK, mix(BROWN, PAPER, 0.62), 0.42), HIDE = mix(BROWN, INK, 0.2), WOOL = mix(W, PAPER, 0.7), FACE = mix(PAPER, BROWN, 0.55), CREAM = mix(W, PAPER, 0.5);
+const BARE = new Set(), bare = (c) => (BARE.add(c), c); // skin, horn and hoof: no fur here
+const HOOF = bare(mix(INK, BROWN, 0.35)), HAM = shade(mix(mix(RED, PAPER, 0.7), BROWN, 0.14), 0.96), HIDE = mix(BROWN, INK, 0.2), WOOL = mix(W, PAPER, 0.7), FACE = mix(PAPER, BROWN, 0.55), CREAM = mix(W, PAPER, 0.5);
 const MOBS = {
-  chicken: { name: "Chicken", hp: 4, w: 0.25, h: 0.75, speed: 1.4, parts: [[[0, 0.43, -0.02], [0.36, 0.36, 0.5], W], [[0, 0.44, 0.13], [0.3, 0.32, 0.3], W], [[0, 0.62, 0.2], [0.17, 0.34, 0.17], W], [[0, 0.79, 0.24], [0.19, 0.19, 0.21], W], [[0, 0.77, 0.37], [0.07, 0.055, 0.13], mix(SUN, BROWN, 0.2)], [[0, 0.68, 0.33], [0.055, 0.1, 0.055], shade(RED, 0.8)], [[0, 0.9, 0.24], [0.045, 0.1, 0.16], shade(RED, 0.8)],
+  chicken: { name: "Chicken", hp: 4, w: 0.25, h: 0.75, speed: 1.4, parts: [[[0, 0.43, -0.02], [0.36, 0.36, 0.5], W], [[0, 0.44, 0.13], [0.3, 0.32, 0.3], W], [[0, 0.62, 0.2], [0.17, 0.34, 0.17], W], [[0, 0.79, 0.24], [0.19, 0.19, 0.21], W], [[0, 0.77, 0.37], [0.07, 0.055, 0.13], bare(mix(SUN, BROWN, 0.2))], [[0, 0.68, 0.33], [0.055, 0.1, 0.055], shade(RED, 0.8)], [[0, 0.9, 0.24], [0.045, 0.1, 0.16], shade(RED, 0.8)],
     ...pair(0.088, 0.81, 0.275, [0.03, 0.04, 0.04], INK), ...pair(0.185, 0.45, -0.03, [0.07, 0.25, 0.4], shade(W, 0.9)), [[0, 0.58, -0.27], [0.1, 0.3, 0.12], shade(W, 0.88)], [[0, 0.52, -0.31], [0.2, 0.2, 0.1], shade(W, 0.93)],
-    ...[-1, 1].flatMap((s) => [[[s * 0.09, 0.15, 0], [0.035, 0.24, 0.035], mix(SUN, BROWN, 0.3), -s, 0.26], [[s * 0.09, 0.015, 0.035], [0.11, 0.03, 0.15], mix(SUN, BROWN, 0.3), -s, 0.26]])] },
-  pig: { name: "Pig", hp: 10, w: 0.42, h: 0.9, speed: 1.3, parts: [[[0, 0.58, -0.05], [0.6, 0.54, 1.02], HAM], [[0, 0.62, -0.3], [0.58, 0.54, 0.54], HAM], [[0, 0.68, 0.36], [0.46, 0.46, 0.44], HAM], [[0, 0.72, 0.6], [0.4, 0.4, 0.42], HAM], [[0, 0.65, 0.83], [0.2, 0.17, 0.2], shade(HAM, 0.92)], ...pair(0.045, 0.66, 0.932, [0.035, 0.05, 0.015], HOOF),
+    ...[-1, 1].flatMap((s) => [[[s * 0.09, 0.15, 0], [0.035, 0.24, 0.035], bare(mix(SUN, BROWN, 0.3)), -s, 0.26], [[s * 0.09, 0.015, 0.035], [0.11, 0.03, 0.15], bare(mix(SUN, BROWN, 0.3)), -s, 0.26]])] },
+  pig: { name: "Pig", hp: 10, w: 0.42, h: 0.9, speed: 1.3, parts: [[[0, 0.58, -0.05], [0.6, 0.54, 1.02], HAM], [[0, 0.62, -0.3], [0.58, 0.54, 0.54], HAM], [[0, 0.68, 0.36], [0.46, 0.46, 0.44], HAM], [[0, 0.72, 0.6], [0.4, 0.4, 0.42], HAM], [[0, 0.65, 0.83], [0.2, 0.17, 0.2], bare(shade(HAM, 0.92))], ...pair(0.17, 0.47, -0.36, [0.27, 0.4, 0.42], HAM), ...pair(0.17, 0.47, 0.27, [0.25, 0.36, 0.34], HAM), ...pair(0.045, 0.66, 0.932, [0.035, 0.05, 0.015], HOOF),
     ...pair(0.17, 0.93, 0.56, [0.15, 0.2, 0.055], shade(HAM, 0.86)), [[0, 0.74, -0.58], [0.05, 0.05, 0.14], shade(HAM, 0.9)], [[0.03, 0.79, -0.64], [0.05, 0.1, 0.05], shade(HAM, 0.9)], ...eyes(0.79, 0.78, 0.135, W, INK), ...legs(0.18, 0.38, 0.3, 0.17, HAM, HOOF)] },
-  cow: { name: "Cow", hp: 10, w: 0.45, h: 1.35, speed: 1.2, parts: [[[0, 0.98, -0.1], [0.68, 0.66, 1.25], HIDE], [[0, 1.02, -0.42], [0.66, 0.64, 0.6], HIDE], [[0, 1.02, 0.28], [0.62, 0.7, 0.52], HIDE], [[0.14, 1.06, -0.12], [0.45, 0.56, 0.52], CREAM], [[-0.2, 1.1, -0.46], [0.34, 0.42, 0.34], CREAM], [[0, 1.17, 0.52], [0.34, 0.42, 0.46], HIDE], [[0, 1.3, 0.74], [0.36, 0.38, 0.42], HIDE], [[0, 1.2, 0.93], [0.29, 0.25, 0.26], shade(HAM, 0.95)], ...pair(0.07, 1.22, 1.055, [0.05, 0.05, 0.02], HOOF), [[0, 1.38, 0.9], [0.13, 0.24, 0.1], CREAM],
-    ...pair(0.27, 1.4, 0.68, [0.24, 0.12, 0.07], shade(HIDE, 0.85)), ...pair(0.16, 1.53, 0.7, [0.07, 0.17, 0.07], PAPER), [[0, 0.68, -0.38], [0.28, 0.2, 0.3], HAM], [[0, 0.92, -0.74], [0.055, 0.62, 0.055], shade(HIDE, 0.8)], [[0, 0.6, -0.75], [0.1, 0.18, 0.1], shade(HIDE, 0.5)], ...eyes(1.36, 0.92, 0.15, W, INK), ...legs(0.21, 0.72, 0.38, 0.18, HIDE, HOOF)] },
+  cow: { name: "Cow", hp: 10, w: 0.45, h: 1.35, speed: 1.2, parts: [[[0, 0.98, -0.1], [0.68, 0.66, 1.25], HIDE], [[0, 1.02, -0.42], [0.66, 0.64, 0.6], HIDE], [[0, 1.02, 0.28], [0.62, 0.7, 0.52], HIDE], [[0.14, 1.06, -0.12], [0.45, 0.56, 0.52], CREAM], [[-0.2, 1.1, -0.46], [0.34, 0.42, 0.34], CREAM], [[0, 1.17, 0.52], [0.34, 0.42, 0.46], HIDE], [[0, 1.3, 0.74], [0.36, 0.38, 0.42], HIDE], [[0, 1.2, 0.93], [0.29, 0.25, 0.26], bare(shade(HAM, 0.88))], ...pair(0.2, 0.8, -0.5, [0.27, 0.56, 0.46], HIDE), ...pair(0.19, 0.82, 0.29, [0.25, 0.56, 0.36], HIDE), ...pair(0.07, 1.22, 1.055, [0.05, 0.05, 0.02], HOOF), [[0, 1.38, 0.9], [0.13, 0.24, 0.1], CREAM],
+    ...pair(0.27, 1.4, 0.68, [0.24, 0.12, 0.07], shade(HIDE, 0.85)), ...pair(0.16, 1.53, 0.7, [0.07, 0.17, 0.07], bare(shade(PAPER, 0.9))), [[0, 0.68, -0.38], [0.28, 0.2, 0.3], bare(shade(HAM, 0.96))], [[0, 0.92, -0.74], [0.055, 0.62, 0.055], shade(HIDE, 0.8)], [[0, 0.6, -0.75], [0.1, 0.18, 0.1], shade(HIDE, 0.5)], ...eyes(1.36, 0.92, 0.15, W, INK), ...legs(0.21, 0.72, 0.38, 0.18, HIDE, HOOF)] },
   sheep: { name: "Sheep", hp: 8, w: 0.45, h: 1.25, speed: 1.2, parts: [[[0, 0.9, -0.05], [0.78, 0.7, 1.12], WOOL], ...[[-0.22, 1.08, 0.24], [0.22, 1.08, 0.2], [0, 1.16, 0], [-0.24, 1.06, -0.2], [0.24, 1.06, -0.24], [0, 1.12, -0.4], [-0.3, 0.84, 0.05], [0.3, 0.84, 0.02], [-0.28, 0.84, -0.36], [0.28, 0.84, -0.36], [-0.26, 0.84, 0.36], [0.26, 0.84, 0.36], [0, 0.96, 0.44], [0, 0.94, -0.56]].map((p, i) => [p, [0.44, 0.42, 0.44], shade(WOOL, 0.94 + (i % 3) * 0.03)]),
-    [[0, 1.2, 0.68], [0.28, 0.34, 0.42], FACE], [[0, 1.12, 0.86], [0.2, 0.19, 0.18], shade(FACE, 0.92)], [[0, 1.4, 0.6], [0.34, 0.24, 0.34], WOOL], ...pair(0.21, 1.27, 0.6, [0.2, 0.09, 0.07], FACE), ...pair(0.035, 1.14, 0.945, [0.03, 0.035, 0.015], HOOF), ...eyes(1.27, 0.85, 0.115, W, INK), ...legs(0.2, 0.6, 0.32, 0.15, FACE, HOOF)] },
+    [[0, 1.2, 0.68], [0.28, 0.34, 0.42], FACE], [[0, 1.12, 0.86], [0.2, 0.19, 0.18], bare(shade(FACE, 0.88))], [[0, 1.4, 0.6], [0.34, 0.24, 0.34], WOOL], ...pair(0.21, 1.27, 0.6, [0.2, 0.09, 0.07], FACE), ...pair(0.035, 1.14, 0.945, [0.03, 0.035, 0.015], HOOF), ...eyes(1.27, 0.85, 0.115, W, INK), ...legs(0.2, 0.6, 0.32, 0.15, FACE, HOOF)] },
   zombie: { name: "Zombie", hp: 20, w: 0.35, h: 1.85, speed: 2.5, bad: true, hit: 2, parts: [[[0, 1.63, 0], [0.36, 0.44, 0.4], ZOMB], [[0, 1.5, 0.06], [0.28, 0.2, 0.28], shade(ZOMB, 0.92)], [[0, 1.6, 0.2], [0.07, 0.12, 0.08], shade(ZOMB, 0.85)], ...pair(0.085, 1.66, 0.182, [0.1, 0.09, 0.05], shade(ZOMB, 0.35)), ...pair(0.085, 1.66, 0.205, [0.04, 0.04, 0.03], mix(SUN, W, 0.4)), [[0, 1.49, 0.195], [0.17, 0.055, 0.03], shade(ZOMB, 0.3)], ...pair(0.19, 1.62, 0, [0.055, 0.12, 0.09], ZOMB), [[0, 1.72, -0.045], [0.385, 0.29, 0.4], shade(INK, 0.9)], [[0, 1.4, 0], [0.17, 0.2, 0.17], ZOMB],
     [[0, 1.16, 0], [0.52, 0.42, 0.3], CLOTH], [[0, 0.88, 0], [0.44, 0.46, 0.27], CLOTH], [[0, 0.7, 0], [0.43, 0.14, 0.28], shade(INK, 1.1)],
     ...[-1, 1].flatMap((s) => [[[s * 0.32, 1.17, 0], [0.19, 0.36, 0.2], CLOTH, 2, 1.3], [[s * 0.32, 0.88, 0], [0.13, 0.42, 0.14], ZOMB, 2, 1.3], [[s * 0.32, 0.64, 0], [0.13, 0.16, 0.09], shade(ZOMB, 0.9), 2, 1.3], [[s * 0.12, 0.5, 0], [0.21, 0.46, 0.23], JEANS, -s, 0.7], [[s * 0.12, 0.23, 0], [0.16, 0.4, 0.17], shade(JEANS, 0.9), -s, 0.7], [[s * 0.12, 0.05, 0.05], [0.16, 0.11, 0.3], HOOF, -s, 0.7]])] },
@@ -1181,12 +1201,13 @@ function startThings(vp, dark, hand = 0) {
   brush = dark ? thingDark : thing; if (dark) gl.useProgram(brush.p); else setLight(brush);
   gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3); gl.disableVertexAttribArray(4);
   cubeNow = null; gl.uniformMatrix4fv(brush.u.uVP, false, vp);
-  if (!dark) { gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0); gl.uniform1f(thing.u.uPlain, 0); gl.uniform1f(thing.u.uHand, hand); gl.uniform1f(thing.u.uWounds, 0); }
+  if (!dark) { gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0); gl.uniform1f(thing.u.uPlain, 0); gl.uniform1f(thing.u.uHand, hand); gl.uniform1f(thing.u.uWounds, 0); gl.uniform1f(thing.u.uShell, 0); gl.uniform1f(thing.u.uFurry, 0); }
+  gl.vertexAttrib4f(2, 1, 1, 1, 0); gl.uniform3f(brush.u.uComb, 0, 0, 0);
 }
 // soft: how round the edges are (0 = sharp box). shine: 0 = fur, 1 = metal, -1 = glows by itself
 function cube(m, s, color, soft = 0, shine = 0) {
   if (record) { record.push([m, s, color, soft, shine]); return; }
-  const small = Math.min(...s), round = soft && small > (tiny ? 0.01 : 0.045);
+  const small = Math.min(...s), round = soft && small > (tiny ? 0.01 : 0.04);
   useCube(round ? roundBuf : cubeBuf);
   gl.uniformMatrix4fv(brush.u.uM, false, m); gl.uniform3f(brush.u.uH, s[0] / 2, s[1] / 2, s[2] / 2); gl.uniform1f(brush.u.uR, round ? small * soft : 0);
   if (brush === thing) { gl.uniform3fv(thing.u.uColor, color); gl.uniform1f(thing.u.uShine, shine); }
@@ -1197,6 +1218,78 @@ function bloodOn(m) {
   const n = (m && m.spotCount) || 0; gl.uniform1f(thing.u.uWounds, n); if (!n) return;
   gl.uniform4fv(thing.u["uWound[0]"], m.spots); gl.uniform3fv(thing.u.uDown, m.down); gl.uniform1f(thing.u.uRun, m.run || 0.01); gl.uniform3fv(thing.u.uBlood, lin(BLOOD));
 }
+// ─── Smooth bodies ──────────────────────────────────────────
+// The boxes of an animal melt together into one smooth body, once for every kind. Legs and arms are their own shapes, so they can move.
+// melt: how softly the boxes flow together. fur: how long the hairs are. dense: how thin they are. comb: which way they lie.
+const SOFT_BODY = {
+  chicken: { melt: 0.07, fur: 0.03, dense: 62, comb: [0, -0.4, -0.9], cell: 0.022 }, pig: { melt: 0.13, fur: 0.008, dense: 165, comb: [0, -0.5, -0.8], cell: 0.032 }, cow: { melt: 0.14, fur: 0.02, dense: 125, comb: [0, -0.6, -0.7], cell: 0.036 }, sheep: { melt: 0.07, fur: 0.06, dense: 60, comb: [0, -0.3, 0], cell: 0.034 },
+  zombie: { melt: 0.05, fur: 0, cell: 0.03 }, you: { melt: 0.05, fur: 0, cell: 0.03 }, skeleton: { melt: 0.02, fur: 0, cell: 0.02 }, spider: { melt: 0.09, fur: 0.035, dense: 70, comb: [0, 0, -0.5], cell: 0.032 }, creeper: { melt: 0.09, fur: 0.02, dense: 75, comb: [0, -0.8, 0], cell: 0.032 }, warden: { melt: 0.12, fur: 0, cell: 0.05 },
+};
+const skinsMade = {};
+function meltBoxes(parts, { melt, cell }) {
+  const boxes = parts.map(([p, q, color]) => { const r = Math.min(...q) * 0.5, h = q.map((v) => v / 2); return { p, h, r, i: h.map((v) => v - r), color, bare: BARE.has(color) ? 0 : 1 }; });
+  const one = (b, x, y, z) => { const u = Math.abs(x - b.p[0]) - b.i[0], v = Math.abs(y - b.p[1]) - b.i[1], w = Math.abs(z - b.p[2]) - b.i[2]; return Math.sqrt(Math.max(u, 0) ** 2 + Math.max(v, 0) ** 2 + Math.max(w, 0) ** 2) + Math.min(0, Math.max(u, v, w)) - b.r; };
+  // How far away the skin is (less than 0 = inside)
+  const field = (x, y, z) => { let d = 9; for (const b of boxes) { const e = one(b, x, y, z); if (e - d > melt) continue; const k = Math.max(melt - Math.abs(d - e), 0) / melt; d = Math.min(d, e) - k * k * melt * 0.25; } return d; };
+  const lo = [0, 1, 2].map((a) => Math.min(...boxes.map((b) => b.p[a] - b.h[a])) - cell * 2 - melt * 0.3), n = [0, 1, 2].map((a) => Math.ceil((Math.max(...boxes.map((b) => b.p[a] + b.h[a])) + cell * 2 + melt * 0.3 - lo[a]) / cell) + 1);
+  const at3 = (i, j, k) => i + n[0] * (j + n[1] * k), grid = new Float32Array(n[0] * n[1] * n[2]), dot = new Int32Array(grid.length).fill(-1), v = [], idx = [];
+  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) grid[at3(i, j, k)] = field(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
+  let count = 0;
+  for (let k = 0; k < n[2] - 1; k++) for (let j = 0; j < n[1] - 1; j++) for (let i = 0; i < n[0] - 1; i++) {
+    const c = []; let inside8 = 0; for (let q = 0; q < 8; q++) { const g = grid[at3(i + (q & 1), j + (q >> 1 & 1), k + (q >> 2))]; c.push(g); if (g < 0) inside8++; }
+    if (!inside8 || inside8 === 8) continue;
+    const p = [0, 0, 0]; let hits = 0;
+    for (let a = 0; a < 8; a++) for (const bit of [1, 2, 4]) { const b = a | bit; if (b === a || c[a] < 0 === c[b] < 0) continue; const t = c[a] / (c[a] - c[b]); hits++; for (let q = 0; q < 3; q++) p[q] += (a >> q & 1) + (bit === 1 << q ? t : 0); }
+    const [x, y, z] = p.map((w, q) => lo[q] + ([i, j, k][q] + w / hits) * cell), e = cell * 0.5, g = [field(x + e, y, z) - field(x - e, y, z), field(x, y + e, z) - field(x, y - e, z), field(x, y, z + e) - field(x, y, z - e)], l = Math.hypot(...g) || 1;
+    // The color comes from the nearest boxes, with a wavy border
+    const col = [0, 0, 0, 0], wave = (noise(x * 14 + y * 9, z * 14 - y * 7, 7) - 0.5) * 0.03; let sum = 0;
+    boxes.forEach((b, q) => { const w = Math.exp(-Math.max(-0.06, one(b, x, y, z) + (q % 2 ? wave : -wave)) * 170); sum += w; for (let r = 0; r < 3; r++) col[r] += b.color[r] * w; col[3] += b.bare * w; });
+    dot[at3(i, j, k)] = count++; v.push(x, y, z, ...g.map((w) => w / l), ...col.map((w) => w / sum));
+  }
+  for (let k = 1; k < n[2] - 1; k++) for (let j = 1; j < n[1] - 1; j++) for (let i = 1; i < n[0] - 1; i++) {
+    const a = grid[at3(i, j, k)] < 0;
+    for (const [next, q] of [[at3(i + 1, j, k), [[0, 0, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1]]], [at3(i, j + 1, k), [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]], [at3(i, j, k + 1), [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]]]) {
+      if (grid[next] < 0 === a) continue;
+      const d = q.map(([x, y, z]) => dot[at3(i - x, j - y, k - z)]); if (d.some((w) => w < 0)) continue; idx.push(d[0], d[1], d[2], d[0], d[2], d[3]);
+    }
+  }
+  const buf = gl.createBuffer(), ib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); cubeNow = null;
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadIndex);
+  return { buf, ib, count: idx.length, field };
+}
+function skinFor(type, k) {
+  if (skinsMade[type] !== undefined) return skinsMade[type];
+  const how = SOFT_BODY[type]; if (!how) return (skinsMade[type] = null);
+  const groups = new Map(), small = [], big = (q) => q[1][0] * q[1][1] * q[1][2] > (type === "skeleton" ? 0.0002 : type === "warden" ? 0.0014 : 0.0009) && q[2] !== GLOW && !(type === "skeleton" && q[2] === BROWN);
+  for (const q of k.parts) {
+    if (!big(q) || (type === "spider" && q[3])) { small.push(q); continue; }
+    const key = q[3] ? [q[3], q[4], Math.sign(q[0][0]), Math.sign(Math.round(q[0][2] * 5))].join() : "body"; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(q);
+  }
+  const made = [...groups.values()].map((parts) => ({ ...meltBoxes(parts, how), how, k: parts[0][3], py: parts[0][4], x: parts[0][0][0], z: parts[0][0][2] })), body = made.find((g) => !g.k), moved = [];
+  // Eyes, noses and teeth go onto the new skin
+  const details = small.map((q) => {
+    if (q[3] || !body) return q;
+    const p = q[0], old = moved.find((o) => Math.hypot(...o.p.map((v, i) => v - p[i])) < 0.055); let by = old && old.by;
+    if (!by) { by = [0, 0, 0]; const e = 0.008; for (let i = 0; i < 6; i++) { const [x, y, z] = p.map((v, a) => v + by[a]), d = body.field(x, y, z) - Math.min(...q[1]) * 0.12, g = [body.field(x + e, y, z) - body.field(x - e, y, z), body.field(x, y + e, z) - body.field(x, y - e, z), body.field(x, y, z + e) - body.field(x, y, z - e)], l = Math.hypot(...g) || 1; by = by.map((v, a) => v - clamp(d, -0.05, 0.05) * g[a] / l); } }
+    moved.push({ p, by }); return [p.map((v, a) => v + by[a]), ...q.slice(1)];
+  });
+  return (skinsMade[type] = { made, details });
+}
+function drawSkin(m, g, shine, layers) {
+  if (record) { record.push([m, g, shine]); return; }
+  gl.bindBuffer(gl.ARRAY_BUFFER, g.buf); cubeNow = null; gl.enableVertexAttribArray(2); [[3, 0], [3, 12], [4, 24]].forEach(([n, from], i) => gl.vertexAttribPointer(i, n, gl.FLOAT, false, 40, from));
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.ib); gl.uniformMatrix4fv(brush.u.uM, false, m); gl.uniform3f(brush.u.uH, 1, 1, 1); gl.uniform1f(brush.u.uR, 0);
+  const { fur, dense, comb } = g.how;
+  if (brush === thing) { gl.uniform3f(thing.u.uColor, 1, 1, 1); gl.uniform1f(thing.u.uShine, shine); gl.uniform1f(thing.u.uFurry, fur ? 1 + (layers ? 0.01 : 0) : 0); gl.uniform1f(thing.u.uDense, dense || 1); }
+  gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
+  if (brush === thing && fur) for (let i = 1; i <= layers; i++) {
+    const h = i / layers, r = h * fur, c = h * h * fur * 0.9; gl.uniform3f(thing.u.uH, 1 + r, 1 + r, 1 + r); gl.uniform1f(thing.u.uR, r); gl.uniform3f(thing.u.uComb, comb[0] * c, comb[1] * c, comb[2] * c); gl.uniform1f(thing.u.uShell, h * 0.92);
+    gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_SHORT, 0);
+  }
+  if (brush === thing) { gl.uniform1f(thing.u.uShell, 0); gl.uniform1f(thing.u.uFurry, 0); }
+  gl.uniform3f(brush.u.uComb, 0, 0, 0); gl.disableVertexAttribArray(2); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadIndex);
+}
+const furLayers = (far) => Math.round((far < 5 ? 12 : far < 9 ? 8 : far < 16 ? 5 : 0) * (sharpness < 0.7 ? 0.6 : 1));
 function drawMob(m) {
   const grow = m.fuse ? 1 + 0.12 * m.fuse * (1 + 0.3 * Math.sin(m.fuse * 30)) : 1;
   const hop = m.dead || m.type === "spider" ? 0 : Math.abs(Math.cos(m.walk)) * Math.min(0.05, Math.hypot(m.vx, m.vz) * 0.02) * (m.k.big ? 1.6 : 1), base = chain(poseOf(m), move(0, hop, 0), size(grow, grow, grow));
@@ -1209,13 +1302,13 @@ function drawMob(m) {
     m.down = [-base[4], -base[5], -base[6]]; m.spotCount = last.length;
   }
   bloodOn(m);
-  for (const [p, s, color, k, py] of m.k.parts) {
+  const skin = skinFor(m.type, m.k), turn = (k, x) => (Math.abs(k) === 3 ? swing * k * 0.3 - (m.winding ? Math.min(1, m.winding / m.k.wind * 1.3) : 0) * 2.6 : k === 2 ? (m.dead ? 0 : -1.45) + Math.sin(clock * 2 + x) * 0.06 : swing * k);
+  if (skin) { const layers = furLayers(Math.hypot(m.x - me.x, m.z - me.z)), mid = m.k.h * 0.6; for (const g of skin.made) drawSkin(g.k ? chain(base, move(0, g.py, g.z), rotX(turn(g.k, g.x)), move(0, -g.py, -g.z)) : chain(base, move(0, mid, 0), size(breath, breath, breath), move(0, -mid, 0)), g, m.type === "warden" ? 0.06 : 0, layers); }
+  for (const [p, s, color, k, py] of skin ? skin.details : m.k.parts) {
     const shine = color === GLOW || (m.k.big && color === RED) ? -1 : color === VINE ? 0 : color === INK && s[0] < 0.2 ? 0.35 : metal;
     if (!k) { cube(chain(base, move(...p), size(breath, breath, breath)), s, color, soft, shine); continue; }
     if (m.type === "spider") { cube(chain(base, move(p[0] * 0.35, py, p[2] * 0.6), rotY(swing * k * 2 - p[2] * Math.sign(p[0]) * 1.1), rotZ(-Math.sign(p[0]) * 0.42), move(p[0] * 0.75, 0, 0)), s, color, soft, shine); continue; }
-    const lift = m.winding ? Math.min(1, m.winding / m.k.wind * 1.3) : 0;
-    const a = Math.abs(k) === 3 ? swing * k * 0.3 - lift * 2.6 : k === 2 ? (m.dead ? 0 : -1.45) + Math.sin(clock * 2 + p[0]) * 0.06 : swing * k;
-    cube(chain(base, move(p[0], py, p[2]), rotX(a), move(0, p[1] - py, 0)), s, color, soft, shine);
+    cube(chain(base, move(p[0], py, p[2]), rotX(turn(k, p[0])), move(0, p[1] - py, 0)), s, color, soft, shine);
   }
   bloodOn(null);
 }
@@ -1259,7 +1352,7 @@ function drawBody(m) {
   if (!m.cast) { record = m.cast = []; drawMob(m); record = null; }
   if (brush === thing) gl.uniform4f(thing.u.uFlash, 0, 0, 0, 0);
   bloodOn(m);
-  const near = m.far < 18; for (const [p, s, color, soft, shine] of m.cast) cube(p, s, color, near ? soft : 0, shine);
+  const near = m.far < 18, layers = Math.round(furLayers(m.far) * 0.7); for (const q of m.cast) if (q[1].buf) drawSkin(q[0], q[1], q[2], layers); else cube(q[0], q[1], q[2], near ? q[3] : 0, q[4]);
   bloodOn(null);
 }
 // All blood is one shape with a place (slot) for every square, so only squares that changed are made again.
@@ -1280,7 +1373,7 @@ function makeSquare(cx, cz) {
     }
     if (Math.max(...much) < 0.1) continue;
     const hill = y === natTop[bx + bz * N] + 1 && !crisp[bx + bz * N];
-    for (const [i, j] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { const gx = cx + i, gz = cz + j, u = (gx + shift(gx, gz, 81)) / L - bx, v = (gz + shift(gz, gx, 82)) / L - bz, k = i + j * 2; out.push(bx + u, (hill ? groundIn(bx, bz, u, v) : y) + 0.022, bz + v, i, j, ...much, deep[k], born[k]); }
+    for (const [i, j] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { const gx = cx + i, gz = cz + j, u = (gx + shift(gx, gz, 81)) / L - bx, v = (gz + shift(gz, gx, 82)) / L - bz, k = i + j * 2; out.push(bx + u, (hill ? groundIn(bx, bz, u, v) : y) + (get(bx, y - 1, bz) === GRASS_B ? 0.075 : 0.022), bz + v, i, j, ...much, deep[k], born[k]); }
   }
   return [id, out];
 }
@@ -1367,6 +1460,7 @@ function render(dt) {
   }
   for (const m of bodies) m.far = Math.hypot(m.x - e[0], m.z - e[2]);
   seen = bodies.filter((m) => m.far < 64).sort((p, q) => p.far - q.far).slice(0, 80);
+  if (!building) { const next = Object.keys(SOFT_BODY).find((t) => skinsMade[t] === undefined); if (next) skinFor(next, next === "you" ? YOU : MOBS[next]); }
   lightNow(e); drawShadows(around);
   gl.viewport(0, 0, canvas.width, canvas.height); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const view = chain(rotZ(Math.sin(clock * 50) * shake * 0.05), rotX(-tip), rotY(Math.PI - me.yaw), move(-e[0], -e[1] - Math.abs(Math.sin(me.bob * 1.6)) * 0.07 * bob, -e[2]));
@@ -1377,6 +1471,10 @@ function render(dt) {
   for (let i = 0; i < 4; i++) gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, i * 2 * 12);
   for (const ch of nearby) if (ch.solid.quads) drawQuads(ch.solid.buf, ch.solid.quads);
   if (dig && dig.t > 0.05) drawCubeTile(() => 16 + Math.min(4, Math.floor(dig.t * 5)), dig.x, dig.y, dig.z, 1.008, VP, 0, onHill(dig) && ((x, z) => bend(x, z, dig.y) ?? dig.y + 1));
+  // Grass blades close to you
+  setLight(lawn); for (const i of [0, 1, 2, 3, 4]) gl.enableVertexAttribArray(i); gl.uniform1i(lawn.u.uTex, 0); gl.uniformMatrix4fv(lawn.u.uVP, false, VP); gl.uniform1f(lawn.u.uTall, 0.13);
+  const blades = sharpness < 0.6 ? 5 : 8, close = nearby.filter((ch) => ch.far < 32 && ch.lawn.quads);
+  for (let i = blades; i > 0; i--) { gl.uniform1f(lawn.u.uShell, i / blades * 0.95); for (const ch of close) drawQuads(ch.lawn.buf, ch.lawn.quads); }
   startThings(VP);
   // Thin frame around the block you look at
   if (state === "play" && aim && aim.b && !aim.m) {
