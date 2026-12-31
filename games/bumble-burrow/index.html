@@ -155,7 +155,7 @@
       <div class="cover" id="cStart">
         <div class="panel">
           <h2 id="startTitle">Hello, little bee!</h2>
-          <p id="startText">Dig up the garden, build a hive and hatch some buddies. Watch out for beetles at night!</p>
+          <p id="startText">Dig up the garden, build a hive and hatch some buddies. Hungry people want to eat your honey wax, so tap them to get it back!</p>
           <button class="btn btn--primary" id="bPlay">▶ Play</button>
           <button class="btn btn--ghost" id="bNew" hidden>🌱 New garden</button>
         </div>
@@ -485,13 +485,13 @@ const skyTri = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, skyTri); gl.buf
 
 /* ─── game state ─── */
 const SAVE = "bumble-burrow-v1", DAY = 300, DUSK = .68;
-let state = "menu", needSave = false, clock = 0, time = .12, sel = 0, inv = {}, stat = {}, quest = 0, buddies = [], beetles = [], snails = [], bits = [], muted = false;
+let state = "menu", needSave = false, clock = 0, time = .12, sel = 0, inv = {}, stat = {}, quest = 0, buddies = [], beetles = [], snails = [], munchers = [], munchIn = 8, bits = [], muted = false;
 const me = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: .3, h: 1.45, yaw: 0, pitch: -.05, on: false, wing: 1, hp: 5, safe: 0, heal: 0, bob: 0 };
 const QUESTS = [
   ["⛏️", "Dig up 8 blocks", "dig", 8], ["🧱", "Build with 5 blocks", "put", 5], ["🌼", "Fly up a flower, dig 2 yellow pollen", "pollen", 2],
   ["🍯", "Mix honey wax in the pot", "wax", 1], ["🐌", "Find a snail and tap it", "pet", 1], ["🔶", "Dig deep down, find 3 glowing amber", "amber", 3],
   ["💡", "Mix a glow lamp and build it", "lamp", 1], ["🥚", "Hatch a bee buddy in the pot", "buddy", 1], ["🌙", "Stay safe until morning", "night", 1],
-  ["🏠", "Build a hive with 30 honey wax", "hive", 30], ["🐝", "Hatch 3 bee buddies", "buddy", 3]];
+  ["🏠", "Build a hive with 30 honey wax", "hive", 30], ["🐝", "Hatch 3 bee buddies", "buddy", 3], ["👋", "Tap 3 people eating honey wax", "shoo", 3]];
 const MIXES = [
   { need: { [POLLEN]: 1, petal: 2 }, make: WAX, n: 6, stat: "wax" }, { need: { [AMBER]: 1, [WAX]: 1 }, make: LAMP, n: 2 },
   { need: { [POLLEN]: 1, [MOSS]: 3 }, make: JELLY, n: 2 }, { need: { [AMBER]: 3, [POLLEN]: 1 }, make: "buddy", n: 1 }];
@@ -517,7 +517,7 @@ function save() {
 function load() { try { return JSON.parse(localStorage.getItem(SAVE)); } catch (e) { return null; } }
 function start(s) {
   seed = s ? s.seed : 1 + Math.floor(Math.random() * 1e6); edits = s ? s.edits : {}; inv = s ? s.inv : {}; stat = s ? s.stat : {}; quest = s ? s.quest : 0; time = s ? s.time : .12; sel = s ? s.sel : 0;
-  grow(); buddies = []; beetles = []; snails = []; bits = [];
+  grow(); if (!stat.wild) { stat.wild = 1; sowWax(); } buddies = []; beetles = []; snails = []; munchers = []; munchIn = 8; bits = [];
   Object.assign(me, { x: home.x, y: home.y, z: home.z, yaw: -2.2, pitch: 0, vx: 0, vy: 0, vz: 0, hp: 5, wing: 1 });
   if (s) { [me.x, me.y, me.z, me.yaw] = s.me; for (let i = 0; i < s.bees; i++) addBuddy(); }
   for (let i = 0; i < 400 && snails.length < 8; i++) {
@@ -525,6 +525,16 @@ function start(s) {
     if (world[at(c, r, y)] === MOSS) snails.push({ x: cx(c, r), y: y + 1, z: cz(r), vx: 0, vy: 0, vz: 0, r: .35, h: .7, a: Math.random() * 6, turn: 0, rest: 0, col: [GRAPE, TOMATO, SKY, GUM][snails.length % 4] });
   }
   relight(); for (let i = 0; i < CN * CN; i++) dirty.add(i); rebuild(); drawHud();
+}
+function sowWax() { // wild honeycombs, kept away from anything already dug or built
+  const busy = new Set(Object.keys(edits).map(k => k % (N * N))), piles = [], mid = N / 2;
+  for (let i = 0; i < 500 && piles.length < 12; i++) {
+    const c = i ? 6 + Math.floor(hash(i, 31, 7) * (N - 12)) : mid + 5, r = i ? 6 + Math.floor(hash(i, 32, 8) * (N - 12)) : mid + 6;
+    if (Math.hypot(c - mid, r - mid) < 5 || piles.some(p => Math.hypot(p[0] - c, p[1] - r) < 8)) continue;
+    const spots = [[c, r]]; for (let d = 0; d < 6; d++) spots.push([c + NC[r & 1][d], r + NR[d]]);
+    const tops = spots.map(p => surface(p[0], p[1])); if (spots.some((p, j) => busy.has(p[1] * N + p[0]) || world[at(p[0], p[1], tops[j])] !== MOSS)) continue;
+    piles.push([c, r]); spots.forEach((p, j) => { for (let y = 1; y <= (j ? 1 : 2); y++) { const k = at(p[0], p[1], tops[j] + y); world[k] = edits[k] = WAX; } });
+  }
 }
 function addBuddy() { buddies.push({ x: me.x, y: me.y + 2, z: me.z, a: 0, k: Math.random() * 6, gift: 25 + Math.random() * 30 }); }
 
@@ -581,8 +591,8 @@ function look() {
     pc = c; pr = r; py = y;
   }
   let best = null, bd = .75;
-  for (const e of beetles.concat(snails)) {
-    const dx = e.x - ex, dy = e.y + .35 - ey, dz = e.z - ez, t = dx * f[0] + dy * f[1] + dz * f[2]; if (t < 0 || t > Math.min(4.2, far + .4)) continue;
+  for (const e of beetles.concat(snails, munchers.filter(m => !m.flee))) {
+    const dx = e.x - ex, dy = e.y + (e.mid || .35) - ey, dz = e.z - ez, t = dx * f[0] + dy * f[1] + dz * f[2]; if (t < 0 || t > Math.min(4.2, far + .4)) continue;
     const d = Math.hypot(dx - f[0] * t, dy - f[1] * t, dz - f[2] * t); if (d < bd) { bd = d; best = e; }
   }
   if (best) target = { pal: best };
@@ -617,7 +627,55 @@ function tap(e) {
     if (e.rest > 0) { say("🐌 Zzz... let it nap"); return; }
     e.rest = 40; give(JELLY, 2); song([440, 554, 659]); tally("pet"); say("🐌 Slurp! 2 bouncy jelly!"); return;
   }
+  if (munchers.includes(e)) { shoo(e); return; }
   bop(e, me);
+}
+/* ─── people who eat honey wax ─── */
+function waxNear(x, z, far, skip) { // every honey wax block with an open side
+  const list = [];
+  for (let k = 0; k < world.length; k++) if (world[k] === WAX && k !== skip) {
+    const y = (k / (N * N)) | 0, r = ((k / N) | 0) % N, c = k % N, d = Math.hypot(cx(c, r) - x, cz(r) - z); if (d > far) continue;
+    let open = !solid(get(c, r, y + 1)); for (let i = 0; i < 6 && !open; i++) open = !solid(get(c + NC[r & 1][i], r + NR[i], y));
+    if (open) list.push({ k, c, r, y, d });
+  }
+  return list.sort((a, b) => a.d - b.d);
+}
+function addMuncher() {
+  const all = waxNear(me.x, me.z, 24, -1); if (!all.length) return;
+  const w = all[Math.floor(Math.random() * all.length)];
+  for (let i = 0; i < 30; i++) {
+    const a = Math.random() * 6.3, d = 7 + Math.random() * 5; toCell(cx(w.c, w.r) + Math.cos(a) * d, cz(w.r) + Math.sin(a) * d); const c = cell[0], r = cell[1];
+    if (c < 3 || r < 3 || c > N - 4 || r > N - 4 || Math.hypot(cx(c, r) - me.x, cz(r) - me.z) < 5) continue;
+    const y = surface(c, r); if (world[at(c, r, y)] !== MOSS || y > HT - 4) continue;
+    munchers.push({ x: cx(c, r), y: y + 1, z: cz(r), vx: 0, vy: 0, vz: 0, r: .3, h: 1.3, mid: .8, a: 0, look: Math.floor(Math.random() * 4), goal: w, walk: 0, side: 0, turn: 1, chew: 0, ate: 0, tries: 0, flee: 0 }); return;
+  }
+}
+function shoo(e) {
+  if (e.flee) return; const n = Math.max(1, e.ate); e.flee = 4; e.chew = 0; e.vy = 5; give(WAX, n); song([660, 520, 780]); tally("shoo"); say("👋 Hey, my wax! +" + n + " honey wax");
+  for (let i = 0; i < 12; i++) bit(e.x, e.y + 1, e.z, B[WAX].col, 4, .8);
+}
+function stepMunchers(dt) {
+  if ((munchIn -= dt) < 0) { munchIn = 14 + Math.random() * 12; if (!isNight() && munchers.length < 3) addMuncher(); }
+  for (const e of munchers) {
+    let v = 0, a = e.a; e.vy -= 20 * dt; if (blockAt(e.x, e.y + .4, e.z) === DEW) e.vy = 2;
+    if (e.flee) { a = Math.atan2(e.x - me.x, e.z - me.z); v = 4; if ((e.flee -= dt) <= 0) { e.gone = true; for (let i = 0; i < 8; i++) bit(e.x, e.y + .6, e.z, WHITE, 3, .6); } }
+    else {
+      if (!e.goal || world[e.goal.k] !== WAX) { e.goal = waxNear(e.x, e.z, 26, -1)[0]; e.walk = e.chew = 0; if (!e.goal) { e.flee = 4; continue; } }
+      const g = e.goal, dx = cx(g.c, g.r) - e.x, dz = cz(g.r) - e.z, dy = g.y - e.y; a = Math.atan2(dx, dz);
+      if (Math.hypot(dx, dz) < 1.5 && dy > -2.3 && dy < 2.6) {
+        if (!e.chew) say("😋 Someone is eating honey wax!");
+        const was = e.chew; e.chew += dt; if (Math.floor(was * 3) !== Math.floor(e.chew * 3)) { if (Math.hypot(e.x - me.x, e.z - me.z) < 16) blip(130 + Math.random() * 70, .06, "square", 80); bit(e.x + Math.sin(a) * .4, e.y + .95, e.z + Math.cos(a) * .4, B[WAX].col, 1.5, .5); }
+        if (e.chew > 5) { e.chew = 0; e.goal = null; e.ate++; setBlock(g.c, g.r, g.y, 0); if (e.ate >= 3) { e.flee = 4; say("😋 Burp! That one is full."); } }
+      } else {
+        v = 1.8; e.chew = 0; e.walk += dt; if ((e.side -= dt) > 0) a += e.turn * 1.3;
+        if (e.walk > 14) { e.walk = 0; if (++e.tries > 1) e.flee = 4; else e.goal = waxNear(e.x, e.z, 26, g.k)[0]; }
+      }
+    }
+    e.a = a; e.vx = Math.sin(a) * v; e.vz = Math.cos(a) * v; e.go = v; move(e, dt);
+    if (v && e.hop && e.on) e.vy = 7.3; else if (v && e.wall && e.side <= 0) { e.side = .9; e.turn = Math.random() < .5 ? -1 : 1; }
+    if (Math.hypot(e.x - me.x, e.z - me.z) > 40) e.gone = true;
+  }
+  munchers = munchers.filter(e => !e.gone);
 }
 function bop(e, from) {
   if (e.nap) return;
@@ -697,12 +755,13 @@ function step(dt) {
     if (d > 34) e.gone = true;
   }
   beetles = beetles.filter(e => !e.gone);
-  // bee buddies circle you, bring presents and bop beetles
+  stepMunchers(dt);
+  // bee buddies circle you, bring presents, bop beetles and shoo wax eaters
   buddies.forEach((b, i) => {
-    const foe = beetles.find(e => !e.nap && Math.hypot(e.x - me.x, e.z - me.z) < 7), a = clock * .7 + i * 6.28 / buddies.length;
+    const foe = beetles.concat(munchers).find(e => !e.nap && !e.flee && Math.hypot(e.x - me.x, e.z - me.z) < 7), a = clock * .7 + i * 6.28 / buddies.length;
     const tx = foe ? foe.x : me.x + Math.cos(a) * 3.2, tz = foe ? foe.z : me.z + Math.sin(a) * 3.2, ty = foe ? foe.y + .4 : me.y + 1.7 + Math.sin(clock * 2 + b.k) * .3, g = 1 - Math.exp(-dt * 2.2);
     const dx = (tx - b.x) * g, dz = (tz - b.z) * g; b.x += dx; b.z += dz; b.y += (ty - b.y) * g; if (Math.hypot(dx, dz) > .002) b.a = Math.atan2(dx, dz);
-    b.sting = (b.sting || 0) - dt; if (foe && b.sting < 0 && Math.hypot(foe.x - b.x, foe.z - b.z) < .7) { b.sting = 2; bop(foe, b); }
+    b.sting = (b.sting || 0) - dt; if (foe && b.sting < 0 && Math.hypot(foe.x - b.x, foe.z - b.z) < .7) { b.sting = 2; if (munchers.includes(foe)) shoo(foe); else bop(foe, b); }
     if ((b.gift -= dt) < 0) { b.gift = 45 + Math.random() * 30; const k = [PINK, PURPLE, RED, POLLEN][Math.floor(Math.random() * 4)]; give(k, 2); say("🐝 A present! +2 " + B[k].name.toLowerCase()); song([880, 1109]); }
   });
   for (const p of bits) { p.t -= dt; p.vy -= 9 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; }
@@ -760,6 +819,21 @@ function draw() {
     const e = { x: b.x, y: b.y + (b.nap ? .7 : 0), z: b.z, a: b.a, flip: !!b.nap }; lightFor(b, day); const wk = Math.sin(clock * 14) * .08 * (b.nap ? .4 : 1), sh = mix(GRAPE, INK, .35);
     part(BALL, e, 0, .32, -.05, .46, .36, .52, sh); part(BALL, e, 0, .36, -.05, .03, .345, .52, mix(sh, INK, .5)); part(BALL, e, 0, .26, .45, .26, .22, .2, INK);
     [-1, 1].forEach(k => { part(BALL, e, k * .12, .34, .6, .09, b.nap ? .02 : .1, .06, SUN, { bright: 1 }); part(BALL, e, k * .12, .33, .655, .04, b.nap ? .01 : .05, .02, INK); part(BALL, e, k * .2, .6, .5, .03, .2, .03, INK, { tilt: -k * .5 }); part(BALL, e, k * .24, .46, -.2, .09, .15, .11, TOMATO); for (let i = -1; i < 2; i++) part(BALL, e, k * .46, .1, i * .28 + wk * k * (i || 1), .13, .07, .06, INK); });
+  }
+  for (const e of munchers) {
+    lightFor(e, day); const tan = mix(PAPER, mix(SUN, TOMATO, .5), .35), cocoa = mix(mix(TOMATO, SUN, .4), INK, .55), skin = [tan, mix(tan, cocoa, .4), mix(tan, cocoa, .75), mix(tan, cocoa, .18)][e.look], shirt = [SKY, GUM, LEAF, GRAPE][e.look], hair = [mix(SOFT, TOMATO, .3), INK, mix(INK, SOFT, .4), mix(SUN, TOMATO, .6)][e.look];
+    const eat = e.chew > 0, sw = e.go ? Math.sin(clock * (e.flee ? 18 : 10)) * .16 : 0, nom = eat ? Math.abs(Math.sin(clock * 9)) : 0, fat = .27 + e.ate * .035;
+    part(BALL, e, 0, .55, 0, fat, .3, fat * .9, shirt, { stripe: 9 }); part(BALL, e, 0, .62, fat * .72, .15, .17, .08, WHITE); // tummy and bib
+    part(BALL, e, 0, 1.06, 0, .29, .28, .27, skin); part(BALL, e, 0, 1.17, -.06, .31, .23, .28, hair); part(BALL, e, .06, 1.42, -.04, .07, .1, .07, hair);
+    part(BALL, e, 0, .93 - nom * .02, .235, .09, .03 + nom * .05, .05, mix(TOMATO, INK, .5)); part(BALL, e, 0, .86, .2, .1, .04, .06, SUN); // mouth and sticky chin
+    [-1, 1].forEach(k => {
+      part(BALL, e, k * .12, .22, k * sw * .6, .08, .2, .09, mix(SKY, INK, .55)); part(BALL, e, k * .12, .07, .05 + k * sw, .1, .07, .15, TOMATO);
+      part(BALL, e, k * .1, 1.07, .235, .05, .065, .04, WHITE); part(BALL, e, k * .1, 1.065, .27, .027, .038, .02, INK); part(BALL, e, k * .18, .98, .2, .05, .035, .04, GUM); part(BALL, e, k * .29, 1.03, 0, .05, .07, .05, skin);
+      if (eat) { part(BALL, e, k * .24, .7, .2, .07, .07, .2, shirt); part(BALL, e, k * .15, .8 + nom * .05, .38, .07, .07, .07, skin); }
+      else if (e.flee) { part(BALL, e, k * .36, .88, 0, .07, .22, .07, shirt, { tilt: -k * .6 }); part(BALL, e, k * .49, 1.06, 0, .07, .07, .07, skin); }
+      else { part(BALL, e, k * .32, .58, -k * sw * .5, .07, .2, .08, shirt); part(BALL, e, k * .33, .39, -k * sw, .07, .07, .07, skin); }
+    });
+    if (eat) { const s = .24 - e.chew * .025; part(COMB, e, 0, .84 + nom * .06, .42, s, s, s, B[WAX].col); part(COMB, { x: e.x, y: e.y + 1.85 + Math.sin(clock * 4) * .08, z: e.z, a: clock * 2 }, 0, 0, 0, .18, .18, .18, SUN, { bright: 1 }); }
   }
   for (const b of buddies) {
     lightFor(b, day); part(BALL, b, 0, 0, -.05, .24, .23, .32, SUN, { stripe: 8 }); part(BALL, b, 0, .06, .26, .18, .17, .16, SUN);
@@ -887,7 +961,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 // Peek inside while testing on this computer only
-if (location.hostname === "localhost") window.bee = { me, keys, give, get, surface, step, look, setBlock, draw, cx, cz, N, world, inv: () => inv, stat: () => stat, quest: () => quest, setTime: t => { time = t; }, time: () => time, beetles: () => beetles, snails: () => snails, buddies: () => buddies, target: () => target, state: () => state };
+if (location.hostname === "localhost") window.bee = { me, keys, give, get, surface, step, look, setBlock, draw, cx, cz, N, world, inv: () => inv, stat: () => stat, quest: () => quest, setTime: t => { time = t; }, time: () => time, beetles: () => beetles, snails: () => snails, munchers: () => munchers, munchNow: () => { munchIn = 0; }, buddies: () => buddies, target: () => target, state: () => state };
 })();
 </script>
 
