@@ -647,32 +647,49 @@ function addMuncher() {
     const a = Math.random() * 6.3, d = 7 + Math.random() * 5; toCell(cx(w.c, w.r) + Math.cos(a) * d, cz(w.r) + Math.sin(a) * d); const c = cell[0], r = cell[1];
     if (c < 3 || r < 3 || c > N - 4 || r > N - 4 || Math.hypot(cx(c, r) - me.x, cz(r) - me.z) < 5) continue;
     const y = surface(c, r); if (world[at(c, r, y)] !== MOSS || y > HT - 4) continue;
-    munchers.push({ x: cx(c, r), y: y + 1, z: cz(r), vx: 0, vy: 0, vz: 0, r: .3, h: 1.3, mid: .8, a: 0, look: Math.floor(Math.random() * 4), goal: w, walk: 0, side: 0, turn: 1, chew: 0, ate: 0, tries: 0, flee: 0 }); return;
+    munchers.push({ x: cx(c, r), y: y + 1, z: cz(r), vx: 0, vy: 0, vz: 0, r: .3, h: 1.3, mid: .8, a: 0, look: Math.floor(Math.random() * 4), goal: w, walk: 0, side: 0, turn: 1, chew: 0, ate: 0, seek: 0, stuck: 0, lost: 0, roam: a, flee: 0 }); return;
   }
 }
 function shoo(e) {
   if (e.flee) return; const n = Math.max(1, e.ate); e.flee = 4; e.chew = 0; e.vy = 5; give(WAX, n); song([660, 520, 780]); tally("shoo"); say("👋 Hey, my wax! +" + n + " honey wax");
   for (let i = 0; i < 12; i++) bit(e.x, e.y + 1, e.z, B[WAX].col, 4, .8);
 }
+function popUp(e, g) { // lost for a long time: poof, right next to the honey wax
+  for (let i = 0; i < 6; i++) {
+    const c = g.c + NC[g.r & 1][i], r = g.r + NR[i]; if (c < 3 || r < 3 || c > N - 4 || r > N - 4) continue;
+    for (let y = g.y + 1; y > g.y - 3 && y > 0; y--) {
+      if (!solid(get(c, r, y - 1)) || solid(get(c, r, y)) || solid(get(c, r, y + 1))) continue;
+      for (let j = 0; j < 8; j++) bit(e.x, e.y + .6, e.z, WHITE, 3, .6);
+      Object.assign(e, { x: cx(c, r), y, z: cz(r), vy: 0, stuck: 0, side: 0, walk: 0 }); for (let j = 0; j < 8; j++) bit(e.x, e.y + .6, e.z, WHITE, 3, .6); return;
+    }
+  }
+}
 function stepMunchers(dt) {
   if ((munchIn -= dt) < 0) { munchIn = 14 + Math.random() * 12; if (!isNight() && munchers.length < 3) addMuncher(); }
   for (const e of munchers) {
-    let v = 0, a = e.a; e.vy -= 20 * dt; if (blockAt(e.x, e.y + .4, e.z) === DEW) e.vy = 2;
+    let v = 0, a = e.a; e.vy -= 20 * dt; const wet = blockAt(e.x, e.y + .4, e.z) === DEW; if (wet) e.vy = Math.max(e.vy, 2);
     if (e.flee) { a = Math.atan2(e.x - me.x, e.z - me.z); v = 4; if ((e.flee -= dt) <= 0) { e.gone = true; for (let i = 0; i < 8; i++) bit(e.x, e.y + .6, e.z, WHITE, 3, .6); } }
     else {
-      if (!e.goal || world[e.goal.k] !== WAX) { e.goal = waxNear(e.x, e.z, 26, -1)[0]; e.walk = e.chew = 0; if (!e.goal) { e.flee = 4; continue; } }
-      const g = e.goal, dx = cx(g.c, g.r) - e.x, dz = cz(g.r) - e.z, dy = g.y - e.y; a = Math.atan2(dx, dz);
+      if (e.goal && world[e.goal.k] !== WAX) { e.goal = null; e.seek = 0; }
+      if (!e.goal) { // never full: no wax in reach means wander about and keep looking
+        e.walk = e.chew = 0; if ((e.seek -= dt) <= 0) { e.seek = 1.5; e.goal = waxNear(e.x, e.z, 26, -1)[0] || null; if (!e.goal) e.roam += (Math.random() - .5) * 3; }
+      }
+      const g = e.goal || { c: 0, r: 0, y: 99 }, dx = cx(g.c, g.r) - e.x, dz = cz(g.r) - e.z, dy = g.y - e.y; a = e.goal ? Math.atan2(dx, dz) : e.roam;
       if (Math.hypot(dx, dz) < 1.5 && dy > -2.3 && dy < 2.6) {
         if (!e.chew) say("😋 Someone is eating honey wax!");
-        const was = e.chew; e.chew += dt; if (Math.floor(was * 3) !== Math.floor(e.chew * 3)) { if (Math.hypot(e.x - me.x, e.z - me.z) < 16) blip(130 + Math.random() * 70, .06, "square", 80); bit(e.x + Math.sin(a) * .4, e.y + .95, e.z + Math.cos(a) * .4, B[WAX].col, 1.5, .5); }
-        if (e.chew > 5) { e.chew = 0; e.goal = null; e.ate++; setBlock(g.c, g.r, g.y, 0); e.tries = 0; if (e.ate % 3 === 0) say("😋 Burp! Still hungry!"); }
+        e.lost = 0; const was = e.chew; e.chew += dt; if (Math.floor(was * 3) !== Math.floor(e.chew * 3)) { if (Math.hypot(e.x - me.x, e.z - me.z) < 16) blip(130 + Math.random() * 70, .06, "square", 80); bit(e.x + Math.sin(a) * .4, e.y + .95, e.z + Math.cos(a) * .4, B[WAX].col, 1.5, .5); }
+        if (e.chew > 5) { e.chew = 0; e.goal = null; e.ate++; setBlock(g.c, g.r, g.y, 0); e.seek = 0; if (e.ate % 3 === 0) say("🤤 MORE honey wax!"); }
       } else {
         v = 1.8; e.chew = 0; e.walk += dt; if ((e.side -= dt) > 0) a += e.turn * 1.3;
-        if (e.walk > 14) { e.walk = 0; if (++e.tries > 1) e.flee = 4; else e.goal = waxNear(e.x, e.z, 26, g.k)[0]; }
+        if (e.goal && (e.lost += dt) > 20) { e.lost = 12; popUp(e, g); }
+        if (e.walk > 9) { e.walk = 0; const more = waxNear(e.x, e.z, 26, g.k); e.goal = more[Math.floor(Math.random() * more.length)] || null; }
       }
     }
     e.a = a; e.vx = Math.sin(a) * v; e.vz = Math.cos(a) * v; e.go = v; move(e, dt);
-    if (v && e.hop && e.on) e.vy = 7.3; else if (v && e.wall && e.side <= 0) { e.side = .9; e.turn = Math.random() < .5 ? -1 : 1; }
+    e.stuck = v && e.wall && !e.hop ? e.stuck + dt : Math.max(0, e.stuck - dt * .3);
+    if (v && e.hop && (e.on || wet)) e.vy = 7.3;
+    else if (e.stuck > .7 && (e.on || wet)) { e.vy = 12.5; e.stuck = e.side = 0; } // a tall wall: one giant hungry leap
+    else if (v && e.wall && e.side <= 0) { e.side = .9; e.turn = Math.random() < .5 ? -1 : 1; }
     if (Math.hypot(e.x - me.x, e.z - me.z) > 40) e.gone = true;
   }
   munchers = munchers.filter(e => !e.gone);
