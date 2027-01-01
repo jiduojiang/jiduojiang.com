@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Solar Cards · jiduojiang.com</title>
+
+<link rel="stylesheet" href="/shared/fonts.css">
+<link rel="stylesheet" href="/shared/tokens.css">
+<link rel="stylesheet" href="/shared/components.css">
+
+<style>
+  :root { --crayon: var(--c5); --space: color-mix(in srgb, var(--ink) 72%, var(--c5)); }
+  .proj__emoji { --card-bg: var(--crayon); flex: none; }
+  .proj__sub { font-size: var(--t-md); color: var(--ink-soft); margin-top: var(--sp-1); }
+  [hidden] { display: none !important; }
+
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-5); }
+  .bar .pill { font-size: var(--t-md); min-height: 48px; }
+  .bar .pill.is-active { background: var(--crayon); color: var(--ink); }
+  .count { margin-left: auto; font-size: var(--t-md); font-weight: 600; }
+  .hint { font-size: var(--t-md); margin-bottom: var(--sp-4); }
+
+  /* the cards: everything inside scales with the card's own width */
+  .deck { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-5); }
+  .sc { display: block; width: 100%; aspect-ratio: 5 / 7; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-align: center; perspective: 1100px; container-type: inline-size; cursor: pointer; }
+  .sc:focus-visible { border-radius: var(--r-xl); }
+  .sc:disabled { cursor: default; }
+  .sc__in { display: block; position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .5s var(--ease-out); }
+  .sc.is-turned .sc__in { transform: rotateY(180deg); }
+  .deck .sc:not(:disabled):hover .sc__in { transform: translate(-2px, -4px) rotate(-1deg); }
+  .face { position: absolute; inset: 0; display: flex; flex-direction: column; border: var(--stroke); border-radius: var(--r-xl); background: var(--col); box-shadow: var(--shadow-stamp); padding: 5cqw; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
+  .face--b { transform: rotateY(180deg); }
+  .art { display: block; flex: 1; min-height: 0; border: var(--stroke); border-radius: var(--r-md); background: var(--space); overflow: hidden; }
+  .art canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .name { font-family: var(--f-display); font-weight: 700; font-size: max(20px, 11cqw); line-height: 1.1; margin-top: 3cqw; }
+  .kind { font-size: max(14px, 5cqw); font-weight: 500; }
+  .stats { display: none; gap: 1.6cqw; margin-top: 3cqw; }
+  .stat { display: flex; justify-content: space-between; align-items: center; background: var(--surface); border: 2px solid var(--ink); border-radius: var(--r-sm); padding: 1cqw 3.5cqw; font-size: max(14px, 5.2cqw); font-weight: 600; }
+  .stat.is-pick { background: var(--c2); }
+  @container (min-width: 200px) { .stats { display: grid; } }
+  .facts { flex: 1; display: grid; align-content: space-evenly; gap: 2cqw; margin-top: 3cqw; }
+  .fact { background: var(--surface); border: 2px solid var(--ink); border-radius: var(--r-md); padding: 3cqw 4cqw; font-size: max(16px, 5.8cqw); line-height: 1.3; }
+  .cover { flex: 1; display: grid; place-items: center; align-content: center; gap: 4cqw; border: var(--stroke); border-radius: var(--r-md); background: var(--space); color: var(--surface); font-family: var(--f-display); font-weight: 700; font-size: 30cqw; line-height: 1; }
+  .cover small { font-size: max(14px, 6cqw); font-family: var(--f-body); font-weight: 500; }
+
+  /* battle */
+  .score { display: flex; justify-content: center; align-items: center; gap: var(--sp-5); font-family: var(--f-display); font-size: var(--t-xl); font-weight: 700; }
+  .say { text-align: center; font-size: var(--t-lg); font-weight: 600; min-height: 2.6em; display: grid; place-items: center; margin: var(--sp-3) 0; }
+  .table { display: grid; grid-template-columns: repeat(2, minmax(0, 250px)); justify-content: center; gap: var(--sp-6); }
+  .seat { text-align: center; font-weight: 600; font-size: var(--t-md); }
+  .seat .sc { margin-top: var(--sp-2); }
+  .seat.is-win .face { box-shadow: 0 0 0 6px var(--c4), var(--shadow-stamp-lg); }
+  .seat.is-lost { opacity: .6; }
+  .picks { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3); margin-top: var(--sp-6); min-height: 60px; }
+  .picks .btn { font-size: var(--t-md); min-height: 56px; }
+
+  /* big card */
+  .show { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-5); padding: var(--sp-4); background: color-mix(in srgb, var(--ink) 82%, transparent); overflow: auto; }
+  .show__title { color: var(--surface); font-family: var(--f-display); font-size: var(--t-xl); font-weight: 700; }
+  .show__card { width: min(340px, 82vw, 50vh); flex: none; }
+  .show__row { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-3); }
+
+  @media (max-width: 720px) {
+    .proj { padding: 24px 14px 64px; }
+    .proj__board { padding: 16px; }
+    .table { gap: var(--sp-3); }
+    .deck { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+    .count { margin-left: 0; }
+    .show__row { flex-wrap: nowrap; gap: var(--sp-2); }
+    .show__row .btn { padding: 12px 13px; font-size: var(--t-base); white-space: nowrap; }
+  }
+  @media (prefers-reduced-motion: reduce) { .sc__in { transition: none; } }
+</style>
+</head>
+<body>
+
+<main class="proj">
+  <header class="topbar">
+    <a class="brand" href="/">
+      <div class="brand-mark">J</div>
+      <div>
+        <div class="brand-name">jiduojiang<span class="dot">.</span>com</div>
+        <div class="brand-sub">// back to all projects</div>
+      </div>
+    </a>
+    <a class="proj__back" href="/">← home</a>
+  </header>
+  <header class="proj__head">
+    <div class="proj__emoji">🪐</div>
+    <div>
+      <h1 class="proj__title">Solar Cards</h1>
+      <p class="proj__sub">Flip them. Battle with them. Collect them all!</p>
+    </div>
+  </header>
+
+  <section class="proj__board">
+    <div class="bar">
+      <button class="pill is-active" id="tCards">🃏 My cards</button>
+      <button class="pill" id="tBattle">🤖 Battle</button>
+      <button class="pill" id="bSnd" aria-label="Sound">🔊</button>
+      <div class="count" id="count"></div>
+    </div>
+
+    <div id="pCards">
+      <p class="hint" id="hint"></p>
+      <div class="deck" id="deck"></div>
+    </div>
+
+    <div id="pBattle" hidden>
+      <div class="score" id="score"></div>
+      <div class="say" id="say" aria-live="polite"></div>
+      <div class="table">
+        <div class="seat" id="sMe">🧑‍🚀 You<div id="cMe"></div></div>
+        <div class="seat" id="sBot">🤖 Robot<div id="cBot"></div></div>
+      </div>
+      <div class="picks" id="picks"></div>
+    </div>
+  </section>
+</main>
+
+<div class="show" id="show" role="dialog" aria-modal="true" aria-label="Big card" hidden>
+  <div class="show__title" id="showTitle"></div>
+  <div class="show__card" id="showCard"></div>
+  <div class="show__row">
+    <button class="btn" id="bPrev" aria-label="Card before">←</button>
+    <button class="btn" id="bRead">🔊 Read to me</button>
+    <button class="btn btn--primary" id="bClose">Done</button>
+    <button class="btn" id="bNext" aria-label="Next card">→</button>
+  </div>
+</div>
+
+<script>
+(function () {
+"use strict";
+const $ = id => document.getElementById(id);
+
+/* ─── the 12 cards: size in km, average heat in °C, known moons ─── */
+const CARDS = [
+  { id: "sun", name: "Sun", the: 1, kind: "Star", col: 2, size: 1392700, heat: 5500, moons: 0, facts: ["The Sun is a star, not a planet!", "About one million Earths could fit inside.", "Its light takes 8 minutes to reach us."] },
+  { id: "mercury", name: "Mercury", kind: "Planet", col: 6, size: 4879, heat: 167, moons: 0, facts: ["It is the smallest planet.", "It is the closest planet to the Sun.", "One year here is only 88 days."] },
+  { id: "venus", name: "Venus", kind: "Planet", col: 1, size: 12104, heat: 464, moons: 0, facts: ["It is the hottest planet!", "Thick clouds keep the heat in.", "It spins backwards."] },
+  { id: "earth", name: "Earth", kind: "Planet", col: 4, size: 12756, heat: 15, moons: 1, facts: ["This is our home!", "Most of it is covered in water.", "It is the only place where we have found life."] },
+  { id: "moon", name: "Moon", the: 1, kind: "Earth's moon", col: 3, size: 3475, heat: -20, moons: 0, facts: ["The Moon goes around the Earth.", "People have walked here!", "There is no wind, so footprints stay."] },
+  { id: "mars", name: "Mars", kind: "Planet", col: 1, size: 6792, heat: -65, moons: 2, facts: ["It is red because its dust is rusty.", "It has the tallest volcano on any planet.", "Robots drive around here!"] },
+  { id: "ceres", name: "Ceres", kind: "Dwarf planet", col: 5, size: 940, heat: -105, moons: 0, facts: ["It lives in the asteroid belt.", "It is the biggest thing in the belt.", "It has shiny spots made of salt."] },
+  { id: "jupiter", name: "Jupiter", kind: "Planet", col: 2, size: 142984, heat: -110, moons: 101, facts: ["It is the biggest planet!", "Its red spot is a storm bigger than Earth.", "One day here is only 10 hours."] },
+  { id: "saturn", name: "Saturn", kind: "Planet", col: 6, size: 120536, heat: -140, moons: 285, facts: ["Its rings are made of ice and rock.", "It has the most moons of all!", "It is so light that it could float on water."] },
+  { id: "uranus", name: "Uranus", kind: "Planet", col: 3, size: 51118, heat: -195, moons: 29, facts: ["It rolls around on its side!", "It has thin rings too.", "One year here is 84 Earth years."] },
+  { id: "neptune", name: "Neptune", kind: "Planet", col: 5, size: 49528, heat: -200, moons: 16, facts: ["It is the farthest planet from the Sun.", "It has super fast winds.", "People used math to find it!"] },
+  { id: "pluto", name: "Pluto", kind: "Dwarf planet", col: 4, size: 2376, heat: -225, moons: 5, facts: ["It has a giant heart made of ice!", "It is smaller than our Moon.", "It is very, very cold."] }];
+const BY = {}; CARDS.forEach(c => { BY[c.id] = c; });
+const STATS = {
+  size: { icon: "📏", ask: "Bigger", word: "is bigger than", show: c => c.size.toLocaleString("en-US") + " km" },
+  heat: { icon: "🔥", ask: "Hotter", word: "is hotter than", show: c => c.heat.toLocaleString("en-US").replace("-", "−") + " °C" },
+  moons: { icon: "🌙", ask: "More moons", word: "has more moons than", show: c => c.moons + (c.moons === 1 ? " moon" : " moons") } };
+const called = (c, start) => (c.the ? (start ? "The " : "the ") : "") + c.name;
+
+/* ─── colors: every color is a token, or a blend of tokens ─── */
+const css = getComputedStyle(document.documentElement);
+const tok = n => { const h = css.getPropertyValue(n).trim(); return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); };
+const mix = (a, b, t) => { t = t < 0 ? 0 : t > 1 ? 1 : t; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+const rgba = (c, a) => "rgba(" + c.map(Math.round).join(",") + "," + a + ")";
+const INK = tok("--ink"), SOFT = tok("--ink-soft"), WHITE = tok("--surface"), PAPER = tok("--bg");
+const RED = tok("--c1"), SUN = tok("--c2"), SKY = tok("--c3"), LEAF = tok("--c4"), GRAPE = tok("--c5");
+const RUST = mix(mix(RED, SUN, .3), INK, .25), BROWN = mix(mix(RED, SUN, .4), INK, .5), GRAY = mix(SOFT, WHITE, .5), DEEP = mix(mix(SKY, GRAPE, .35), INK, .35);
+
+/* ─── painting the planets: a wrap-around picture for each ball ─── */
+function hash(x, y, z) { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1103515245); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function noise(x, y, z) {
+  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = t => t * t * (3 - 2 * t), u = f(x - X), v = f(y - Y), w = f(z - Z), l = (a, b, t) => a + (b - a) * t;
+  return l(l(l(hash(X, Y, Z), hash(X + 1, Y, Z), u), l(hash(X, Y + 1, Z), hash(X + 1, Y + 1, Z), u), v), l(l(hash(X, Y, Z + 1), hash(X + 1, Y, Z + 1), u), l(hash(X, Y + 1, Z + 1), hash(X + 1, Y + 1, Z + 1), u), v), w);
+}
+const cloud = (x, y, z, s, n) => { let t = 0, a = .5, m = 0; for (let i = 0; i < n; i++) { t += noise(x * s + i * 7, y * s + 3, z * s + 11) * a; m += a; a *= .5; s *= 2; } return t / m; };
+const step = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
+function pits(n, big, k) { const l = []; for (let i = 0; i < n; i++) { const a = hash(i, k, 1) * 6.283, y = hash(i, k, 2) * 2 - 1, q = Math.sqrt(1 - y * y); l.push([Math.cos(a) * q, y, Math.sin(a) * q, big * (.25 + Math.pow(hash(i, k, 3), 3))]); } return l; }
+function dent(list, x, y, z) { let s = 0; for (const p of list) { const d = Math.hypot(x - p[0], y - p[1], z - p[2]) / p[3]; if (d < 1.25) s += d < .85 ? -.3 : d < 1.05 ? .3 : .1; } return s; }
+const spot = (x, y, z, lon, lat, w, h) => { let d = Math.atan2(z, x) - lon; if (d > Math.PI) d -= 6.283; if (d < -Math.PI) d += 6.283; return Math.hypot(d / w, (Math.asin(y) - lat) / h); };
+const mercuryPits = pits(70, .3, 1), moonPits = pits(60, .28, 2), ceresPits = pits(60, .26, 3), marsPits = pits(16, .16, 4);
+const rocky = (base, list, x, y, z) => { const n = cloud(x, y, z, 5, 4), d = dent(list, x, y, z); const c = mix(base, INK, .1 + n * .35); return d < 0 ? mix(c, INK, -d) : mix(c, WHITE, d); };
+const PAINT = {
+  sun: (x, y, z) => { const n = cloud(x, y, z, 4, 4), m = cloud(x, y, z, 11, 2); return mix(mix(mix(RED, SUN, .35), SUN, step(.3, .55, n)), WHITE, step(.5, .8, n * .6 + m * .4) * .8); },
+  mercury: (x, y, z) => rocky(mix(GRAY, PAPER, .3), mercuryPits, x, y, z),
+  venus: (x, y, z) => { const w = cloud(x, y, z, 2.2, 3), n = cloud(x + w, y * 3 + w * 2, z, 2.5, 4); return mix(mix(mix(SUN, RED, .45), SOFT, .2), mix(SUN, PAPER, .75), step(.3, .7, n)); },
+  earth: (x, y, z) => {
+    const h = cloud(x + 4, y, z, 1.9, 5), ice = step(.8, .9, Math.abs(y) + (h - .5) * .3); let c = h > .53 ? mix(mix(LEAF, INK, .25), mix(SUN, SOFT, .35), step(.56, .68, h) * step(.75, .1, Math.abs(y))) : mix(mix(SKY, INK, .45), mix(SKY, INK, .1), step(.4, .53, h));
+    return mix(mix(c, WHITE, ice), WHITE, step(.53, .7, cloud(x + 9, y * 1.9, z, 3, 4)) * .9);
+  },
+  moon: (x, y, z) => mix(rocky(mix(WHITE, SOFT, .2), moonPits, x, y, z), SOFT, step(.5, .62, cloud(x + 2, y, z, 1.7, 3)) * .5),
+  mars: (x, y, z) => { const n = cloud(x, y, z, 2.4, 5), d = dent(marsPits, x, y, z) * .5; let c = mix(mix(RED, SUN, .4), BROWN, step(.42, .68, n) * .8); c = d < 0 ? mix(c, INK, -d) : mix(c, PAPER, d); return mix(c, WHITE, step(.88, .93, Math.abs(y) + (n - .5) * .12)); },
+  ceres: (x, y, z) => mix(rocky(mix(SOFT, WHITE, .22), ceresPits, x, y, z), WHITE, step(1, .4, spot(x, y, z, 1, .3, .1, .08)) + step(1, .4, spot(x, y, z, 1.25, .26, .06, .05))),
+  jupiter: (x, y, z) => {
+    const w = cloud(x, y * 2, z, 3, 4) - .5, b = Math.sin((y + w * .12) * 19) * .5 + .5, f = cloud(x, y * 9, z, 3, 4); let c = mix(mix(PAPER, WHITE, .3), mix(RUST, SUN, .25), step(.45, .85, b) * .75 + (f - .5) * .5); const s = spot(x, y, z, 1.2, -.36, .3, .15);
+    return s < 1.25 ? mix(mix(RED, INK, .12), c, step(.6, 1.05, s)) : c;
+  },
+  saturn: (x, y, z) => { const w = cloud(x, y * 2, z, 2, 3) - .5, b = Math.sin((y + w * .03) * 24) * .5 + .5; return mix(mix(PAPER, SUN, .35), mix(mix(SUN, SOFT, .35), RED, .1), b * .5 + Math.abs(y) * .35); },
+  uranus: (x, y, z) => mix(mix(mix(SKY, LEAF, .35), WHITE, .45), WHITE, step(.4, 1, y) * .45 + (cloud(x, y * 4, z, 2, 3) - .5) * .2),
+  neptune: (x, y, z) => { const n = cloud(x, y * 6, z, 2.2, 4), c = mix(mix(DEEP, INK, .1), mix(SKY, GRAPE, .25), step(.3, .72, n)); return mix(mix(c, INK, step(1.1, .5, spot(x, y, z, 1.3, -.3, .26, .13)) * .45), WHITE, step(.64, .74, cloud(x + 5, y * 11, z, 2.4, 3)) * .8); },
+  pluto: (x, y, z) => {
+    const n = cloud(x, y, z, 2.6, 4), c = mix(mix(PAPER, mix(SOFT, RED, .25), .45), BROWN, step(.5, .68, n) * .8); let u = Math.atan2(z, x) - 1.3; if (u < -Math.PI) u += 6.283; u = -u / .52; const v = (Math.asin(y) + .02) / .52 + .1, q = u * u + v * v - .6;
+    return mix(c, mix(PAPER, WHITE, .7), step(.1, -.05, q * q * q - u * u * v * v * v)); // the icy heart
+  } };
+const LOOK = { sun: { r: 96, spin: .12 }, jupiter: { r: 104, spin: .35, tilt: .05 }, saturn: { r: 78, spin: .32, tilt: .42, ring: 1 }, uranus: { r: 92, spin: .25, tilt: 1.5, ring: 2 }, neptune: { r: 98, spin: .25, tilt: .45 }, earth: { r: 100, spin: .25, tilt: .4 }, mars: { r: 94, spin: .25, tilt: .42 }, venus: { r: 98, spin: -.14 }, mercury: { r: 90, spin: .14 }, moon: { r: 90, spin: .16 }, ceres: { r: 78, spin: .3 }, pluto: { r: 84, spin: .18, tilt: .3 } };
+const TW = 384, TH = 192, M = 320, art = {};
+function makeArt(id) {
+  const o = LOOK[id], tex = new Uint8ClampedArray(TW * TH * 3), R = o.r, D = R * 2 + 2, tilt = o.tilt || 0, ct = Math.cos(tilt), st = Math.sin(tilt);
+  for (let j = 0; j < TH; j++) for (let i = 0; i < TW; i++) { const la = Math.PI * (.5 - (j + .5) / TH), lo = i / TW * 6.28318, q = Math.cos(la), c = PAINT[id](Math.cos(lo) * q, Math.sin(la), Math.sin(lo) * q), k = (j * TW + i) * 3; tex[k] = c[0]; tex[k + 1] = c[1]; tex[k + 2] = c[2]; }
+  const ball = document.createElement("canvas"); ball.width = ball.height = D; const bg = ball.getContext("2d"), img = bg.createImageData(D, D), col = new Float32Array(D * D), row = new Int32Array(D * D), lit = new Float32Array(D * D);
+  for (let j = 0; j < D; j++) for (let i = 0; i < D; i++) {
+    const k = j * D + i, x = (i + .5 - D / 2) / R, y = -(j + .5 - D / 2) / R, d = Math.hypot(x, y); img.data[k * 4 + 3] = 255 * Math.min(1, Math.max(0, (1 - d) * R + .5)); if (d > 1.02) { row[k] = -1; continue; }
+    const z = Math.sqrt(Math.max(0, 1 - d * d)), a = x * ct + y * st, b = y * ct - x * st;
+    col[k] = (Math.atan2(a, z) / 6.28318 + 1) * TW; row[k] = Math.min(TH - 1, Math.floor((.5 - Math.asin(Math.max(-1, Math.min(1, b))) / Math.PI) * TH)) * TW;
+    lit[k] = id === "sun" ? .8 + z * .25 : Math.min(1.12, .1 + 1.08 * Math.max(0, -x * .5 + y * .42 + z * .76));
+  }
+  const c = document.createElement("canvas"); c.width = c.height = M; return { o, tex, ball, bg, img, col, row, lit, D, c, g: c.getContext("2d"), tick: -1 };
+}
+const stars = (() => { const c = document.createElement("canvas"); c.width = c.height = M; const g = c.getContext("2d"); for (let i = 0; i < 70; i++) { g.fillStyle = rgba(i % 5 ? WHITE : SUN, .35 + hash(i, 9, 9) * .6); g.beginPath(); g.arc(hash(i, 1, 9) * M, hash(i, 2, 9) * M, .7 + hash(i, 3, 9) * 1.4, 0, 7); g.fill(); } return c; })();
+function rings(g, kind, front) { // drawn in two halves, so the ball sits in the middle
+  g.save(); g.translate(M / 2, M / 2); g.rotate(kind === 1 ? -.42 : -1.5 + .2); g.scale(1, kind === 1 ? .3 : .22);
+  const lines = kind === 1 ? [[98, 9, .45, SOFT], [112, 16, .95, mix(SUN, PAPER, .6)], [128, 13, .9, mix(SUN, SOFT, .35)], [146, 11, .8, mix(PAPER, SOFT, .25)]] : [[124, 2, .55, WHITE], [134, 3, .7, mix(SKY, WHITE, .6)]];
+  for (const [r, w, a, c] of lines) { g.strokeStyle = rgba(c, a); g.lineWidth = w; g.beginPath(); g.arc(0, 0, r, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2); g.stroke(); }
+  g.restore();
+}
+function paint(id, t) {
+  const a = art[id] || (art[id] = makeArt(id)); if (a.tick === t) return a.c; a.tick = t;
+  const { tex, img, col, row, lit, D, g, o } = a, px = img.data, off = TW * 4 - ((t * o.spin / 6.28318 * TW) % TW);
+  for (let k = 0, n = D * D; k < n; k++) { if (row[k] < 0) continue; const s = (row[k] + ((col[k] + off) | 0) % TW) * 3, l = lit[k], p = k * 4; px[p] = tex[s] * l; px[p + 1] = tex[s + 1] * l; px[p + 2] = tex[s + 2] * l; }
+  a.bg.putImageData(img, 0, 0); g.clearRect(0, 0, M, M); g.drawImage(stars, 0, 0);
+  if (id === "sun") { const r = 150 + Math.sin(t * 2) * 5, w = g.createRadialGradient(M / 2, M / 2, 80, M / 2, M / 2, r); w.addColorStop(0, rgba(SUN, .95)); w.addColorStop(.45, rgba(mix(SUN, RED, .5), .4)); w.addColorStop(1, rgba(RED, 0)); g.fillStyle = w; g.fillRect(0, 0, M, M); }
+  if (o.ring) rings(g, o.ring, false); g.drawImage(a.ball, (M - D) / 2, (M - D) / 2); if (o.ring) rings(g, o.ring, true);
+  return a.c;
+}
+
+/* ─── building a card ─── */
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+function coverFace(text) { const f = el("span", "face"), c = el("span", "cover", "☀️"); f.style.setProperty("--col", "var(--c5)"); c.append(el("small", "", text)); f.append(c); return f; }
+function frontFace(c) {
+  const f = el("span", "face"), box = el("span", "art"), cv = document.createElement("canvas"), st = el("span", "stats"); f.style.setProperty("--col", "var(--c" + c.col + ")"); cv.width = cv.height = M; cv.dataset.id = c.id; box.append(cv);
+  for (const k in STATS) { const s = el("span", "stat"); s.dataset.k = k; s.append(el("span", "", STATS[k].icon), el("span", "", STATS[k].show(c))); st.append(s); }
+  f.append(box, el("span", "name", c.name), el("span", "kind", c.kind), st); return f;
+}
+function factFace(c) { const f = el("span", "face"), l = el("span", "facts"); f.style.setProperty("--col", "var(--c" + c.col + ")"); c.facts.forEach(t => l.append(el("span", "fact", t))); f.append(el("span", "name", c.name), l); return f; }
+function card(front, back, label) { const b = el("button", "sc"), i = el("span", "sc__in"); b.type = "button"; b.setAttribute("aria-label", label); i.append(front); if (back) { back.classList.add("face--b"); i.append(back); } b.append(i); return b; }
+
+/* ─── sounds ─── */
+let ac = null, muted = false;
+function blip(f, d, when) {
+  if (muted) return; if (!ac) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A(); } ac.resume();
+  const t = ac.currentTime + (when || 0), o = ac.createOscillator(), g = ac.createGain(); o.type = "triangle"; o.frequency.value = f; g.gain.setValueAtTime(.09, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d);
+}
+const song = n => n.forEach((f, i) => blip(f, .22, i * .1));
+const hushVoice = () => { if (window.speechSynthesis) speechSynthesis.cancel(); };
+function read(c) { hushVoice(); if (!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance([called(c, true), ...c.facts].join(". ")); u.lang = "en-US"; u.rate = .85; speechSynthesis.speak(u); }
+
+/* ─── the collection, saved on this computer ─── */
+const SAVE = "solar-cards-v1"; let have = ["sun", "earth", "moon"];
+try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s && Array.isArray(s.have)) have = CARDS.map(c => c.id).filter(id => s.have.includes(id) || have.includes(id)); } catch (e) { /* storage is off: just play */ }
+const keep = () => { try { localStorage.setItem(SAVE, JSON.stringify({ have })); } catch (e) { /* just play */ } };
+function drawDeck() {
+  $("count").textContent = "⭐ " + have.length + " / " + CARDS.length + " cards";
+  $("hint").textContent = have.length === CARDS.length ? "🏆 You are a Solar Master! You have every card!" : "Tap a card to make it big. Win battles to get more!";
+  $("deck").textContent = "";
+  CARDS.forEach(c => {
+    if (have.includes(c.id)) { const b = card(frontFace(c), null, c.name); b.onclick = () => open(c.id, false, b); $("deck").append(b); }
+    else { const b = card(coverFace("Win me!"), null, "Mystery card"); b.disabled = true; $("deck").append(b); }
+  });
+}
+
+/* ─── the big card ─── */
+let big = null, queue = [], from = null;
+function open(id, isNew, back) {
+  if (back) from = back; big = id; const c = BY[id], b = card(frontFace(c), factFace(c), c.name + ". Tap to flip."); hushVoice();
+  b.onclick = () => { b.classList.toggle("is-turned"); blip(b.classList.contains("is-turned") ? 520 : 390, .12); };
+  $("showCard").replaceChildren(b); $("showTitle").textContent = isNew ? "🎉 New card!" : "Tap the card to flip it!"; $("bPrev").hidden = $("bNext").hidden = isNew || have.length < 2; $("bClose").textContent = isNew ? "Yay!" : "Done"; $("show").hidden = false; b.focus({ preventScroll: true });
+}
+function close() {
+  hushVoice(); if (queue.length) { song([523, 659, 784]); open(queue.shift(), true); return; }
+  $("show").hidden = true; big = null; $("showCard").textContent = ""; if (from && from.isConnected) from.focus({ preventScroll: true }); from = null;
+}
+function flick(d) { if ($("bNext").hidden) return; const i = have.indexOf(big); open(have[(i + d + have.length) % have.length], false); blip(440, .08); }
+$("bPrev").onclick = () => flick(-1); $("bNext").onclick = () => flick(1); $("bClose").onclick = close;
+$("bRead").onclick = () => { const b = $("showCard").firstElementChild; if (b) b.classList.add("is-turned"); read(BY[big]); };
+$("show").addEventListener("click", e => { if (e.target === $("show")) close(); });
+addEventListener("keydown", e => {
+  if ($("show").hidden) return;
+  if (e.key === "Escape") close(); if (e.key === "ArrowLeft") flick(-1); if (e.key === "ArrowRight") flick(1);
+  if (e.key === "Tab") { const f = [...$("show").querySelectorAll("button")].filter(b => !b.hidden), i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); }
+});
+
+/* ─── battle: pick what your card is best at ─── */
+const ROUNDS = 5; let game = null;
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function newGame() { const pile = shuffle(CARDS.map(c => c.id)); game = { mine: pile.slice(0, ROUNDS), bots: pile.slice(ROUNDS, ROUNDS * 2), n: 0, me: 0, bot: 0, done: false }; deal(); }
+function drawScore() { $("score").textContent = "🧑‍🚀 " + game.me + " : " + game.bot + " 🤖"; }
+function button(text, cls, go) { const b = el("button", "btn " + cls, text); b.type = "button"; b.onclick = go; $("picks").append(b); return b; }
+function deal() {
+  const a = BY[game.mine[game.n]], b = BY[game.bots[game.n]]; game.done = false; drawScore();
+  const ca = card(frontFace(a), null, "Your card: " + a.name), cb = card(coverFace("Robot's card"), frontFace(b), "Robot's hidden card"); ca.disabled = cb.disabled = true;
+  $("cMe").replaceChildren(ca); $("cBot").replaceChildren(cb); $("sMe").className = $("sBot").className = "seat";
+  $("say").textContent = "Round " + (game.n + 1) + " of " + ROUNDS + ". What is " + called(a) + " best at?"; $("picks").textContent = "";
+  for (const k in STATS) button(STATS[k].icon + " " + STATS[k].ask, "btn--primary", () => fight(k));
+}
+function fight(k) {
+  if (game.done) return; game.done = true; const a = BY[game.mine[game.n]], b = BY[game.bots[game.n]], s = STATS[k], d = a[k] - b[k];
+  $("cBot").firstElementChild.classList.add("is-turned"); $("cBot").firstElementChild.setAttribute("aria-label", "Robot's card: " + b.name); document.querySelectorAll("#pBattle .stat").forEach(e => e.classList.toggle("is-pick", e.dataset.k === k));
+  if (d > 0) { game.me++; $("sMe").classList.add("is-win"); $("sBot").classList.add("is-lost"); song([523, 659, 784]); $("say").textContent = "⭐ " + called(a, true) + " " + s.word + " " + called(b) + "!"; }
+  else if (d < 0) { game.bot++; $("sBot").classList.add("is-win"); $("sMe").classList.add("is-lost"); song([330, 262]); $("say").textContent = "🤖 " + called(b, true) + " " + s.word + " " + called(a) + "!"; }
+  else { song([440, 440]); $("say").textContent = "🤝 Same! No star this time."; }
+  drawScore(); $("picks").textContent = ""; button(game.n + 1 < ROUNDS ? "Next round →" : "Finish!", "btn--accent", () => { if (++game.n < ROUNDS) deal(); else finish(); }).focus({ preventScroll: true });
+}
+function finish() {
+  const won = game.me > game.bot, left = shuffle(CARDS.map(c => c.id).filter(id => !have.includes(id))), prize = left.slice(0, won ? 2 : 1);
+  $("say").textContent = (won ? "🏆 You win!" : game.me === game.bot ? "🤝 It's a tie!" : "🤖 The robot wins. Good try!") + (prize.length ? " You get " + (prize.length === 1 ? "a new card!" : "2 new cards!") : " You already have every card!");
+  $("picks").textContent = ""; button("Play again", "btn--primary", newGame); button("See my cards", "", () => tab("cards")); song(won ? [523, 659, 784, 1047] : [392, 440, 523]);
+  if (prize.length) { have = CARDS.map(c => c.id).filter(id => have.includes(id) || prize.includes(id)); keep(); drawDeck(); queue = prize.slice(1); open(prize[0], true, $("picks").firstElementChild); }
+}
+
+/* ─── buttons ─── */
+function tab(t) { const b = t === "battle"; $("pBattle").hidden = !b; $("pCards").hidden = b; $("tBattle").classList.toggle("is-active", b); $("tCards").classList.toggle("is-active", !b); if (b && (!game || game.n >= ROUNDS)) newGame(); }
+$("tCards").onclick = () => tab("cards"); $("tBattle").onclick = () => tab("battle");
+$("bSnd").onclick = () => { muted = !muted; $("bSnd").textContent = muted ? "🔇" : "🔊"; };
+
+/* ─── keep the planets spinning ─── */
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches; let last = -1;
+function frame(now) {
+  requestAnimationFrame(frame); if (now - last < 32) return; last = now; const t = still ? 1 : now / 1000, behind = !$("show").hidden;
+  document.querySelectorAll("canvas[data-id]").forEach(c => {
+    if (behind && c.dataset.on && !$("show").contains(c)) return; const r = c.getBoundingClientRect(); if (!r.width || (c.dataset.on && (still || r.bottom < 0 || r.top > innerHeight))) return;
+    const g = c.getContext("2d"); g.clearRect(0, 0, M, M); g.drawImage(paint(c.dataset.id, t), 0, 0); c.dataset.on = 1;
+  });
+}
+drawDeck(); requestAnimationFrame(frame);
+// Peek inside while testing on this computer only
+if (location.hostname === "localhost") window.solar = { CARDS, STATS, paint, have: () => have, game: () => game, queue: () => queue };
+})();
+</script>
+
+</body>
+</html>
